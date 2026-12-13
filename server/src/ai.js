@@ -1,0 +1,75 @@
+// Analista IA (Claude vía API de Anthropic). Opcional: si no hay API key, Nimbo funciona solo con reglas.
+const KB = require('../../shared/kb.js');
+
+const API_KEY = process.env.ANTHROPIC_API_KEY || '';
+const MODEL = process.env.AI_MODEL || 'claude-haiku-5-5';
+const MAX_TOKENS = Number(process.env.AI_MAX_TOKENS || 1400);
+
+const CATALOG = KB.SERVICES.filter(s => !['users', 'custom'].includes(s.id))
+  .map(s => `${s.id}: ${s.name} (${s.cat})`).join('\n');
+
+const SYSTEM = `Eres un arquitecto de soluciones AWS senior que escucha en directo una conversación entre un equipo técnico y/o un cliente.
+Tu trabajo: detectar problemáticas técnicas y proponer servicios/configuraciones de AWS concretos, y mantener un esquema lógico de la solución.
+
+Reglas:
+- Responde SOLO con JSON válido, sin texto alrededor, en español.
+- Usa EXCLUSIVAMENTE estos ids de servicio en "services" (si algo no existe, usa "custom" con "label"):
+${CATALOG}
+- Propón como máximo 2 problemáticas NUEVAS por llamada, y solo si la conversación las justifica de verdad. No repitas las ya detectadas.
+- Cada problemática: 1 a 3 opciones ordenadas de mejor a peor para ESTE caso, con pros/contras breves y coste orientativo ("$", "$$", "$$$").
+- Ten en cuenta lo que ya está en el esquema para no duplicar y para encajar las piezas.
+- "edges" es opcional: pares [origen, destino] de ids de servicio cuando la conexión no sea obvia.
+- Las preguntas deben ser las que un arquitecto haría ahora para decidir mejor (máx. 3).
+
+Formato:
+{
+ "context": "resumen de 1-2 frases del sistema del que se habla",
+ "requirements": ["requisito funcional o no funcional", ...],
+ "constraints": ["restricción: presupuesto, plazos, normativa, equipo...", ...],
+ "questions": ["pregunta clave", ...],
+ "problems": [
+   {"title": "...", "quote": "fragmento literal breve de la conversación", "requirement": "...",
+    "options": [{"title": "...", "services": [{"service": "id", "label": "opcional", "note": "config clave opcional"}], "why": "...", "pros": ["..."], "cons": ["..."], "cost": "$", "edges": [["id","id"]]}]}
+ ]
+}`;
+
+function enabled() { return !!API_KEY; }
+
+async function analyze(session) {
+  const transcript = session.transcript.slice(-40).map(e => '- ' + e.text).join('\n');
+  const graph = session.graph.nodes.map(n => n.service + (n.origin === 'existente' ? ' (existente)' : '')).join(', ');
+  const detected = session.suggestions.map(s => `${s.title} [${s.status}${s.chosen ? ': ' + s.chosen : ''}]`).join('\n') || '(ninguna)';
+  const user = `CONVERSACIÓN RECIENTE:\n${transcript}\n\nESQUEMA ACTUAL: ${graph}\n\nPROBLEMÁTICAS YA DETECTADAS:\n${detected}\n\nRESUMEN LÓGICO PREVIO: ${session.logical.context || '(vacío)'}`;
+
+  const res = await fetch((process.env.AI_BASE_URL || 'https://api.anthropic.com') + '/v1/messages', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-api-key': API_KEY, 'anthropic-version': '2023-06-01' },
+    body: JSON.stringify({ model: MODEL, max_tokens: MAX_TOKENS, system: SYSTEM, messages: [{ role: 'user', content: user }] })
+  });
+  if (!res.ok) throw new Error('API ' + res.status + ': ' + (await res.text()).slice(0, 200));
+  const data = await res.json();
+  const text = (data.content || []).map(c => c.text || '').join('');
+  const json = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
+  return { result: sanitize(json), usage: data.usage || {} };
+}
+
+function sanitize(j) {
+  const arr = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string').slice(0, 12) : []);
+  const svcList = list => (Array.isArray(list) ? list : []).map(x => (typeof x === 'string' ? { service: x } : x))
+    .filter(x => x && KB.byId[x.service]).map(x => ({ service: x.service, label: x.label ? String(x.label).slice(0, 40) : undefined, note: x.note ? String(x.note).slice(0, 60) : undefined }));
+  return {
+    context: String(j.context || '').slice(0, 400),
+    requirements: arr(j.requirements), constraints: arr(j.constraints), questions: arr(j.questions).slice(0, 3),
+    problems: (Array.isArray(j.problems) ? j.problems : []).slice(0, 2).map(p => ({
+      title: String(p.title || 'Problemática').slice(0, 80), quote: String(p.quote || '').slice(0, 160),
+      requirement: String(p.requirement || '').slice(0, 160),
+      options: (Array.isArray(p.options) ? p.options : []).slice(0, 3).map((o, i) => ({
+        id: 'ia' + i, title: String(o.title || '').slice(0, 80), services: svcList(o.services), why: String(o.why || '').slice(0, 260),
+        pros: arr(o.pros).slice(0, 3), cons: arr(o.cons).slice(0, 3), cost: ['$', '$$', '$$$'].includes(o.cost) ? o.cost : '',
+        edges: (Array.isArray(o.edges) ? o.edges : []).filter(e => Array.isArray(e) && e.length === 2).slice(0, 6), recommended: i === 0
+      })).filter(o => o.services.length || o.why)
+    })).filter(p => p.options.length)
+  };
+}
+
+module.exports = { enabled, analyze, MODEL };

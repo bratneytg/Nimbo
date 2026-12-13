@@ -1,0 +1,10 @@
+services:
+  nimbo:
+    build: .
+    container_name: nimbo
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:8760:8760"
+    volumes:
+      - ./data:/app/data

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0B1020">
+  <title>Nimbo · Copiloto de arquitectura AWS</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <!-- Login -->
+  <div id="login" class="overlay hidden">
+    <form class="login-card" id="loginForm">
+      <div class="logo big"><span class="cloud">☁</span> Nimbo</div>
+      <p>Copiloto de arquitectura AWS</p>
+      <input type="password" id="pwd" placeholder="Contraseña" autocomplete="current-password">
+      <button class="btn primary">Entrar</button>
+      <div class="err" id="loginErr"></div>
+    </form>
+  </div>
+
+  <header class="top">
+    <div class="logo"><span class="cloud">☁</span> Nimbo</div>
+    <button class="session-btn" id="sessionBtn" title="Cambiar de sesión"><span id="sessionName">…</span> <span class="chev">▾</span></button>
+    <div class="spacer"></div>
+    <button class="pill ai" id="aiPill" title="Activar/desactivar análisis con IA"><span class="dot"></span><span id="aiText">IA</span></button>
+    <select id="lang" class="mini" title="Idioma de escucha">
+      <option value="es-ES">ES</option><option value="en-US">EN</option><option value="es-MX">MX</option>
+    </select>
+    <button class="icon-btn" id="demoBtn" title="Simular una conversación">▶ Demo</button>
+    <div class="menu-wrap">
+      <button class="icon-btn" id="exportBtn" title="Exportar">⇩</button>
+      <div class="menu hidden" id="exportMenu">
+        <button data-exp="png">Imagen PNG</button>
+        <button data-exp="svg">Diagrama SVG</button>
+        <button data-exp="md">Informe Markdown</button>
+        <button data-exp="mmd">Mermaid</button>
+        <button data-exp="json">Sesión JSON</button>
+        <hr><button data-exp="reset" class="danger">Vaciar sesión</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout" data-tab="board">
+    <!-- Transcripción -->
+    <section class="panel transcript" id="pTranscript">
+      <div class="panel-head"><h2>Conversación</h2><span class="muted" id="wordCount">0 palabras</span></div>
+      <div class="feed" id="feed">
+        <div class="empty" id="feedEmpty">
+          <div class="empty-ico">🎙️</div>
+          <p>Pulsa el micrófono y habla con naturalidad sobre el problema.<br>Nimbo escucha, detecta problemáticas y propone servicios de AWS.</p>
+        </div>
+      </div>
+      <form class="typer" id="typer"><input id="typeInput" placeholder="…o escribe y pulsa Enter"><button class="btn ghost">↵</button></form>
+    </section>
+
+    <!-- Esquema -->
+    <section class="panel board" id="pBoard">
+      <div class="panel-head">
+        <div class="seg" id="viewSeg"><button class="on" data-view="graph">Gráfico</button><button data-view="logic">Lógico</button></div>
+        <div class="spacer"></div>
+        <button class="icon-btn small" id="addBtn" title="Añadir servicio a mano">＋ Servicio</button>
+        <button class="icon-btn small" id="fitBtn" title="Encajar">⤢</button>
+      </div>
+      <div class="canvas" id="canvas">
+        <svg id="svg" xmlns="http://www.w3.org/2000/svg"><g id="vp"></g></svg>
+        <div class="canvas-hint" id="canvasHint">El esquema se dibuja solo a medida que eliges soluciones</div>
+        <div class="node-pop hidden" id="nodePop"></div>
+      </div>
+      <div class="logic hidden" id="logic"></div>
+    </section>
+
+    <!-- Sugerencias -->
+    <section class="panel suggest" id="pSuggest">
+      <div class="panel-head"><h2>Sugerencias</h2><span class="badge" id="openCount">0</span><div class="spacer"></div><button class="icon-btn small" id="analyzeBtn" title="Pedir a la IA que analice ya">✦ Analizar</button></div>
+      <div class="cards" id="cards">
+        <div class="empty"><div class="empty-ico">💡</div><p>Aquí aparecerán los servicios recomendados en cuanto se detecte una problemática.</p></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Micrófono -->
+  <div class="mic-dock">
+    <div class="live" id="live"></div>
+    <button class="mic" id="micBtn" aria-label="Escuchar"><span class="ring r1"></span><span class="ring r2"></span><svg viewBox="0 0 24 24" width="30" height="30"><path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/></svg></button>
+  </div>
+
+  <nav class="tabs">
+    <button data-tab="talk">🎙️<span>Escucha</span></button>
+    <button data-tab="board" class="on">🧩<span>Esquema</span></button>
+    <button data-tab="suggest">💡<span>Sugerencias</span><i class="tab-badge hidden" id="tabBadge">0</i></button>
+  </nav>
+
+  <!-- Hojas -->
+  <div class="sheet hidden" id="sessionSheet">
+    <div class="sheet-card">
+      <div class="sheet-head"><h3>Sesiones</h3><button class="icon-btn" data-close>✕</button></div>
+      <button class="btn primary wide" id="newSession">＋ Nueva sesión</button>
+      <div class="sess-list" id="sessList"></div>
+    </div>
+  </div>
+  <div class="sheet hidden" id="addSheet">
+    <div class="sheet-card">
+      <div class="sheet-head"><h3>Añadir servicio</h3><button class="icon-btn" data-close>✕</button></div>
+      <input id="svcSearch" placeholder="Buscar: cola, caché, lambda…">
+      <div class="svc-grid" id="svcGrid"></div>
+    </div>
+  </div>
+  <div class="toast-zone" id="toasts"></div>
+
+  <script src="shared/kb.js"></script>
+  <script src="shared/graph.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
