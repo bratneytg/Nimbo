@@ -50,11 +50,13 @@ function quoteFrom(orig, re) {
  * Analiza la última frase dentro de una ventana de contexto.
  * @returns array de sugerencias nuevas
  */
-function analyze(session, entry) {
+function analyze(session, entry, opts = {}) {
   const recent = session.transcript.slice(-3).map(e => e.text).join(' ');
   const win = KB.normalize(recent);
   // El dictado parte las ideas en trozos: miramos la frase nueva unida a la anterior
-  const prev = session.transcript.length > 1 ? session.transcript[session.transcript.length - 2].text : '';
+  // (en frases provisionales la anterior es la última guardada; en finales, la penúltima)
+  const t = session.transcript;
+  const prev = opts.interim ? (t.length ? t[t.length - 1].text : '') : (t.length > 1 ? t[t.length - 2].text : '');
   const last = KB.normalize(prev + '. ' + entry.text);
   const full = KB.normalize(session.transcript.map(e => e.text).join(' '));
   const known = new Set(session.suggestions.map(s => s.problem).filter(Boolean));

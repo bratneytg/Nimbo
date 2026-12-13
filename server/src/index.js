@@ -13,8 +13,8 @@ const ai = require('./ai');
 const PORT = Number(process.env.PORT || 8760);
 const DATA = path.resolve(process.env.DATA_DIR || path.join(__dirname, '../../data'));
 const PASSWORD = process.env.APP_PASSWORD || '';
-const AI_MIN_WORDS = Number(process.env.AI_MIN_WORDS || 35);
-const AI_MIN_INTERVAL = Number(process.env.AI_MIN_INTERVAL_SEC || 45) * 1000;
+const AI_MIN_WORDS = Number(process.env.AI_MIN_WORDS || 15);
+const AI_MIN_INTERVAL = Number(process.env.AI_MIN_INTERVAL_SEC || 12) * 1000;
 fs.mkdirSync(path.join(DATA, 'sessions'), { recursive: true });
 
 // ── Autenticación sencilla por contraseña (opcional)
@@ -32,6 +32,7 @@ function load(id) {
   if (!fs.existsSync(file(id))) return null;
   const s = JSON.parse(fs.readFileSync(file(id), 'utf8'));
   s.runtime = { pendingWords: 0, lastAI: 0, timer: null, busy: false };
+  s.settings.scale = s.settings.scale || 's';
   sessions.set(id, s); return s;
 }
 function persist(s) {
@@ -47,7 +48,7 @@ function create(name) {
     id, name: name || 'Sesión ' + new Date().toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }),
     createdAt: Date.now(), updatedAt: Date.now(), transcript: [], suggestions: [], graph: G.computeEdges(G.emptyGraph()),
     logical: { context: '', requirements: [], constraints: [], questions: [], decisions: [] },
-    settings: { ai: ai.enabled() }, usage: { aiCalls: 0, inputTokens: 0, outputTokens: 0 },
+    settings: { ai: ai.enabled(), scale: 's' }, usage: { aiCalls: 0, inputTokens: 0, outputTokens: 0 },
     runtime: { pendingWords: 0, lastAI: 0, timer: null, busy: false }
   };
   sessions.set(id, s); persist(s); return s;
@@ -71,6 +72,21 @@ function addTranscript(s, text, speaker) {
   broadcast(s.id, { type: 'transcript', entry });
 
   const found = rules.analyze(s, entry);
+  publish(s, found);
+  s.updatedAt = Date.now(); persist(s);
+  scheduleAI(s, entry.text.split(/\s+/).length, found.length > 0);
+}
+
+// Detección sobre la frase provisional (mientras aún se está hablando): las sugerencias salen antes
+function interim(s, text) {
+  const now = Date.now();
+  if (now - (s.runtime.lastInterim || 0) < 250) return;
+  s.runtime.lastInterim = now;
+  const found = rules.analyze(s, { text }, { interim: true });
+  if (found.length) { publish(s, found); persist(s); }
+}
+
+function publish(s, found) {
   for (const sug of found) {
     s.suggestions.push(sug);
     if (sug.requirement && !s.logical.requirements.includes(sug.requirement)) s.logical.requirements.push(sug.requirement);
@@ -79,8 +95,6 @@ function addTranscript(s, text, speaker) {
   }
   s.logical.questions = s.logical.questions.slice(0, 6);
   if (found.length) broadcast(s.id, { type: 'logical', logical: s.logical });
-  s.updatedAt = Date.now(); persist(s);
-  scheduleAI(s, entry.text.split(/\s+/).length, found.length > 0);
 }
 
 function scheduleAI(s, words, urgent) {
@@ -88,7 +102,7 @@ function scheduleAI(s, words, urgent) {
   s.runtime.pendingWords += words;
   if (s.runtime.pendingWords < AI_MIN_WORDS && !urgent) return;
   if (s.runtime.timer) return; // ya hay un análisis programado: no lo retrasamos mientras se sigue hablando
-  const wait = Math.max(3500, AI_MIN_INTERVAL - (Date.now() - s.runtime.lastAI));
+  const wait = Math.max(urgent ? 800 : 1500, AI_MIN_INTERVAL - (Date.now() - s.runtime.lastAI));
   s.runtime.timer = setTimeout(() => { s.runtime.timer = null; runAI(s); }, wait);
 }
 
@@ -176,8 +190,9 @@ if (BASE_PATH) app.use(BASE_PATH, r);
 app.use(r);
 
 function toMarkdown(s) {
+  const est = KB.estimate(s.graph.nodes, s.settings.scale);
   const L = s.logical, li = a => a.length ? a.map(x => '- ' + x).join('\n') : '- (ninguno)';
-  return `# ${s.name}\n\n## Contexto\n${L.context || '—'}\n\n## Requisitos\n${li(L.requirements)}\n\n## Restricciones\n${li(L.constraints)}\n\n## Decisiones\n${li(L.decisions.map(d => d.text + (d.tip ? ' — ' + d.tip : '')))}\n\n## Servicios en el esquema\n${li(s.graph.nodes.filter(n => n.id !== 'users').map(n => (n.label || KB.byId[n.service].name) + (n.origin === 'existente' ? ' (existente)' : '')))}\n\n## Preguntas abiertas\n${li(L.questions)}\n\n## Diagrama (Mermaid)\n\n\`\`\`mermaid\n${G.toMermaid(s.graph)}\n\`\`\`\n`;
+  return `# ${s.name}\n\n## Contexto\n${L.context || '—'}\n\n## Requisitos\n${li(L.requirements)}\n\n## Restricciones\n${li(L.constraints)}\n\n## Decisiones\n${li(L.decisions.map(d => d.text + (d.tip ? ' — ' + d.tip : '')))}\n\n## Servicios en el esquema\n${li(s.graph.nodes.filter(n => n.id !== 'users').map(n => (n.label || KB.byId[n.service].name) + (n.origin === 'existente' ? ' (existente)' : '')))}\n\n## Estimación de costes (${est.scale.name}, USD/mes orientativo)\n${li(est.items.map(x => `${x.name}: ~${x.cost} $`))}\n\n**Total aproximado: ~${est.total} $/mes**\n\n## Preguntas abiertas\n${li(L.questions)}\n\n## Diagrama (Mermaid)\n\n\`\`\`mermaid\n${G.toMermaid(s.graph)}\n\`\`\`\n`;
 }
 
 // ── WebSocket
@@ -198,7 +213,15 @@ wss.on('connection', ws => {
     if (!s) return;
     switch (m.type) {
       case 'transcript': addTranscript(s, m.text, m.speaker); break;
-      case 'interim': broadcast(s.id, { type: 'interim', text: String(m.text || '').slice(0, 300), from: m.from }); break;
+      case 'interim': {
+        const text = String(m.text || '').slice(0, 400);
+        broadcast(s.id, { type: 'interim', text, from: m.from });
+        interim(s, text);
+        break;
+      }
+      case 'setScale':
+        if (['s', 'm', 'l'].includes(m.scale)) { s.settings.scale = m.scale; persist(s); broadcast(s.id, { type: 'settings', settings: s.settings }); }
+        break;
       case 'select': select(s, m.suggestionId, m.optionId); break;
       case 'dismiss': {
         const sug = s.suggestions.find(x => x.id === m.suggestionId);

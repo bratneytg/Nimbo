@@ -3,7 +3,7 @@ const KB = require('../../shared/kb.js');
 
 const API_KEY = process.env.ANTHROPIC_API_KEY || '';
 const MODEL = process.env.AI_MODEL || 'claude-haiku-5-5';
-const MAX_TOKENS = Number(process.env.AI_MAX_TOKENS || 3000);
+const MAX_TOKENS = Number(process.env.AI_MAX_TOKENS || 2000);
 
 const CATALOG = KB.SERVICES.filter(s => !['users', 'custom'].includes(s.id))
   .map(s => `${s.id}: ${s.name} (${s.cat})`).join('\n');

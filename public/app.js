@@ -35,7 +35,7 @@
         st.session = m.session; st.aiAvail = m.ai;
         localStorage.setItem('nimbo.session', m.session.id);
         if (location.hash.slice(1) !== m.session.id) history.replaceState(null, '', '#' + m.session.id);
-        st.userMoved = false; renderAll(); break;
+        st.userMoved = false; lastTotal = null; renderCardsFull(); renderAll(); break;
       case 'transcript': s.transcript.push(m.entry); addLine(m.entry); break;
       case 'interim': if (!st.listening) showLive(m.text); break;
       case 'suggestion':
@@ -49,12 +49,12 @@
         if (i >= 0) s.suggestions[i] = m.suggestion; renderCards(); break;
       }
       case 'graph':
-        s.graph = m.graph; st.fresh = m.fresh || []; st.ghost = null; renderGraph();
+        s.graph = m.graph; st.fresh = m.fresh || []; st.ghost = null; renderGraph(); refreshDeltas(); renderLogic();
         clearTimeout(st.freshT); st.freshT = setTimeout(() => { st.fresh = []; }, 2600);
         break;
       case 'logical': s.logical = m.logical; renderLogic(); break;
       case 'renamed': s.name = m.name; $('#sessionName').textContent = m.name; break;
-      case 'settings': s.settings = m.settings; renderAI(); break;
+      case 'settings': s.settings = m.settings; renderAI(); renderCost(); renderCardsFull(); renderLogic(); break;
       case 'ai':
         st.aiState = m.state; if (m.usage) s.usage = m.usage;
         if (m.state === 'error') toast('IA: ' + m.message, 'ia');
@@ -100,6 +100,13 @@
     const c = KB.catById[s.cat];
     return `<span class="chip" style="background:${c.color}">${esc(typeof id === 'object' && id.label ? id.label : s.name)}</span>`;
   }
+  function refreshDeltas() {
+    for (const el of $$('#cards .sug')) {
+      const sg = st.session.suggestions.find(x => x.id === el.dataset.id); if (!sg) continue;
+      el.querySelectorAll('.opt').forEach(b => { const o = sg.options.find(x => x.id === b.dataset.o); const dc = b.querySelector('.dc'); if (o && dc) dc.outerHTML = costDeltaHTML(o); });
+    }
+  }
+  function renderCardsFull() { $$('#cards .sug').forEach(el => el.remove()); renderCards(); }
   function renderCards() {
     // Solo problemáticas pendientes: al decidir (o descartar) desaparecen, para no tener dos soluciones a lo mismo
     const list = st.session.suggestions.filter(x => x.status === 'open').sort((a, b) => b.at - a.at);
@@ -131,6 +138,45 @@
     }
     box.querySelectorAll('.sug').forEach(el => { if (!keep.has(el.dataset.id) && !el.classList.contains('leaving')) { el.classList.add('leaving'); setTimeout(() => el.remove(), 320); } });
   }
+  // Cuánto subiría la factura si se elige esta opción
+  function costDeltaHTML(o) {
+    const sc = st.session.settings.scale || 's';
+    const cur = st.session.graph.nodes;
+    const extra = (o.services || []).map(x => (typeof x === 'string' ? x : x.service)).filter(id => !cur.some(n => n.service === id)).map(id => ({ service: id }));
+    const d = KB.estimate(cur.concat(extra), sc).total - KB.estimate(cur, sc).total;
+    return d > 0 ? `<span class="dc">+${fmt(d)} $/mes</span>` : `<span class="dc zero">${(o.services || []).length ? '+0 $' : ''}</span>`;
+  }
+  const fmt = n => Math.round(n).toLocaleString('es-ES');
+
+  // ───────── Estimación de la factura
+  let lastTotal = null;
+  function renderCost() {
+    const sc = st.session.settings.scale || 's';
+    const est = KB.estimate(st.session.graph.nodes, sc);
+    $('#costTotal').textContent = fmt(est.total) + ' $';
+    if (lastTotal !== null && est.total !== lastTotal) {
+      const d = est.total - lastTotal, el = $('#costDelta');
+      el.textContent = (d > 0 ? '+' : '−') + fmt(Math.abs(d)) + ' $';
+      el.className = 'delta show ' + (d > 0 ? 'up' : 'down');
+      $('#costPill').classList.remove('bump'); void $('#costPill').offsetWidth; $('#costPill').classList.add('bump');
+      setTimeout(() => { el.className = 'delta'; }, 1700);
+    }
+    lastTotal = est.total;
+    $('#costPop').innerHTML = `
+      <div class="scales">${KB.SCALES.map(x => `<button data-scale="${x.id}" class="${x.id === sc ? 'on' : ''}">${x.name}</button>`).join('')}</div>
+      <div class="sdesc">${esc(est.scale.desc)}</div>
+      ${est.items.length ? est.items.map(x => `<div class="cost-row ${x.implicit ? 'imp' : ''}"><span>${esc(x.name)}<small>${esc(x.note || '')}</small></span><b>${x.cost ? '~' + fmt(x.cost) + ' $' : 'gratis'}</b></div>`).join('') : '<div class="muted">Aún no hay servicios en el esquema.</div>'}
+      <div class="cost-tot"><span>Total aproximado</span><span>~${fmt(est.total)} $/mes</span></div>
+      <div class="cost-note">Precios de lista aproximados en Frankfurt (eu‑central‑1), sin capa gratuita ni descuentos. Úsalo para comparar opciones; para un presupuesto cerrado, AWS Pricing Calculator.</div>`;
+    return est;
+  }
+  $('#costPill').onclick = e => { e.stopPropagation(); $('#costPop').classList.toggle('hidden'); };
+  $('#costPop').addEventListener('click', e => {
+    e.stopPropagation();
+    const b = e.target.closest('[data-scale]'); if (b) send({ type: 'setScale', scale: b.dataset.scale });
+  });
+  document.addEventListener('click', () => $('#costPop').classList.add('hidden'));
+
   const cardHTML = s => `
       <article class="sug open" data-id="${s.id}">
         <div class="sug-head"><span class="lbl">Problemática</span><span class="src ${s.source}">${s.source === 'ia' ? '✦ IA' : '⚡ Al instante'}</span><button class="x" data-dismiss="${s.id}" title="Descartar esta problemática">✕</button></div>
@@ -140,7 +186,7 @@
         <div class="opts">${s.options.map(o => {
           const tip = [o.why, ...(o.pros || []).map(p => '+ ' + p), ...(o.cons || []).map(c => '− ' + c)].filter(Boolean).join('\n');
           return `<button class="opt ${o.recommended ? 'rec' : ''}" data-s="${s.id}" data-o="${o.id}" title="${esc(tip)}">
-            <div class="ot">${o.recommended ? '<span class="star">★</span>' : ''}<span class="otx">${esc(o.title)}</span><span class="cost">${esc(o.cost || '')}</span><span class="add">${o.tip ? 'Anotar' : 'Elegir'}</span></div>
+            <div class="ot">${o.recommended ? '<span class="star">★</span>' : ''}<span class="otx">${esc(o.title)}</span>${costDeltaHTML(o)}<span class="add">${o.tip ? 'Anotar' : 'Elegir'}</span></div>
             ${o.why ? `<div class="why">${esc(o.why)}</div>` : ''}
             ${(o.services || []).length ? `<div class="chips">${o.services.map(chip).join('')}</div>` : ''}
           </button>`; }).join('')}</div>
@@ -174,6 +220,7 @@
   // ───────── Esquema gráfico
   function renderGraph() {
     if (!st.session) return;
+    renderCost();
     const c = $('#canvas').getBoundingClientRect();
     st.dir = c.width && c.width / c.height < 0.95 ? 'v' : 'h';
     const r = G.renderSVG(st.session.graph, { fresh: st.fresh, ghost: st.ghost ? st.ghost.services : null, selected: st.selected, dir: st.dir });
@@ -248,6 +295,7 @@
       <h3>Requisitos detectados</h3>${li(L.requirements, 'req', 'Aún no hay requisitos.')}
       <h3>Restricciones</h3>${li(L.constraints, 'con', 'Sin restricciones detectadas.')}
       <h3>Decisiones de arquitectura</h3>${li(L.decisions.slice().reverse(), 'dec', 'Elige una sugerencia para registrar la primera decisión.')}
+      <h3>Factura estimada (${esc(KB.estimate(st.session.graph.nodes, st.session.settings.scale).scale.name)})</h3><div class="ctx" style="background:linear-gradient(135deg,rgba(16,185,129,.12),rgba(16,185,129,.03))">≈ <b>${fmt(KB.estimate(st.session.graph.nodes, st.session.settings.scale).total)} $/mes</b> <span class="muted">· pulsa la píldora verde del esquema para ver el desglose o cambiar el tamaño</span></div>
       <h3>Preguntas clave para el cliente</h3>${li(L.questions, 'q', 'Sin preguntas pendientes.')}
       <h3>Servicios en el esquema (${services.length})</h3><div class="chips">${services.map(n => chip({ service: n.service, label: n.label })).join('') || '<span class="muted">Vacío</span>'}</div>`;
   }
@@ -266,7 +314,7 @@
   function showLive(t) { const l = $('#live'); l.textContent = t; l.classList.toggle('show', !!t); }
   function onPartial(text) {
     showLive(text);
-    if (Date.now() - lastInterimSent > 700) { lastInterimSent = Date.now(); send({ type: 'interim', text }); }
+    if (Date.now() - lastInterimSent > 300) { lastInterimSent = Date.now(); send({ type: 'interim', text }); }
   }
   function onFinal(text) { text = text.trim(); if (text) send({ type: 'transcript', text }); showLive(''); }
   window.nimboSpeech = (text, isFinal) => (isFinal ? onFinal(text) : onPartial(text));
@@ -347,6 +395,13 @@
     if (d) { e.stopPropagation(); if (confirm('¿Borrar esta sesión?')) { await api('sessions/' + d.dataset.del, { method: 'DELETE' }); openSessions(); } return; }
     const s = e.target.closest('.sess'); if (!s) return;
     $('#sessionSheet').classList.add('hidden'); connect(s.dataset.id);
+  };
+  $('#newBtn').onclick = async () => {
+    if (st.session && st.session.transcript.length && !confirm('¿Empezar una nueva problemática? Esta sesión queda guardada en «Sesiones».')) return;
+    stopDemo();
+    const r = await api('sessions', { method: 'POST', body: JSON.stringify({}) }); if (r.status === 401) return showLogin();
+    const ns = await r.json(); connect(ns.id); toast('↺ Nueva sesión: empieza a hablar');
+    if (isNarrow()) setTab(st.listening ? 'talk' : 'board');
   };
   $('#newSession').onclick = async () => {
     const r = await api('sessions', { method: 'POST', body: JSON.stringify({}) }); const s = await r.json();

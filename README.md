@@ -5,6 +5,7 @@ Nimbo escucha una conversación en tiempo real (reunión con un cliente, daily d
 - **Web** (PWA instalable) y **Android** (app nativa con reconocimiento de voz del sistema).
 - **Motor híbrido**: reglas instantáneas y gratuitas + IA (Claude) opcional para lo que las reglas no ven.
 - **Sesiones** guardadas en el servidor; abre la misma sesión en el móvil (escucha) y en el PC (pantalla grande).
+- **Estimación de la factura mensual** en directo (pequeño/medio/grande), con el coste que añade cada opción antes de elegirla.
 - Exporta a **PNG, SVG, Mermaid, Markdown** (informe con contexto, requisitos, decisiones y preguntas) y **JSON**.
 
 ## Cómo se usa
@@ -19,13 +20,13 @@ Nimbo escucha una conversación en tiempo real (reunión con un cliente, daily d
 
 | | Solo reglas | Reglas + IA (recomendado) |
 |---|---|---|
-| Latencia | Instantánea (< 50 ms) | Reglas al instante + IA cada 45 s como mucho |
+| Latencia | Instantánea, incluso antes de terminar la frase | Reglas al instante + IA cada 12 s como mucho |
 | Coste | 0 € | Del orden de medio dólar por hora de reunión con Haiku (según tarifa vigente) |
 | Cobertura | ~30 problemáticas y ~70 servicios conocidos | Cualquier problemática, matices y contexto |
 | Esquema lógico | Requisitos y decisiones | + resumen del contexto, restricciones y preguntas personalizadas |
 | Privacidad | Todo queda en tu servidor | El texto de la conversación se envía a la API |
 
-Por eso Nimbo usa las dos capas: las **reglas** responden al momento y gratis (la sugerencia aparece mientras aún se está hablando) y la **IA** pasa cada cierto tiempo para detectar lo que las reglas no cubren y redactar el esquema lógico. La IA solo se llama cuando hay al menos `AI_MIN_WORDS` palabras nuevas o las reglas han detectado algo, y nunca más de una vez cada `AI_MIN_INTERVAL_SEC` segundos. Con los valores por defecto (45 s) son como máximo 80 llamadas por hora de conversación continua; bajar el intervalo da más reactividad a cambio de más gasto. Se puede pausar desde la píldora «IA» de la cabecera, y la sesión muestra los tokens consumidos.
+Por eso Nimbo usa las dos capas: las **reglas** responden al momento y gratis (la sugerencia aparece mientras aún se está hablando) y la **IA** pasa cada cierto tiempo para detectar lo que las reglas no cubren y redactar el esquema lógico. La IA solo se llama cuando hay al menos `AI_MIN_WORDS` palabras nuevas o las reglas han detectado algo, y nunca más de una vez cada `AI_MIN_INTERVAL_SEC` segundos. Con los valores por defecto (12 s) son como máximo unas 300 llamadas por hora de conversación continua; subir `AI_MIN_INTERVAL_SEC` reduce el gasto a cambio de algo menos de reactividad. Se puede pausar desde la píldora «IA» de la cabecera, y la sesión muestra los tokens consumidos.
 
 > Sobre la voz: en el navegador se usa la Web Speech API de Chrome/Edge (el audio lo procesa Google); en Android, el reconocedor del sistema. Si más adelante quieres que todo quede en tu servidor, el siguiente paso sería Whisper local (faster-whisper) recibiendo audio por WebSocket.
 

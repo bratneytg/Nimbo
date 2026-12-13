@@ -29,6 +29,7 @@
     <select id="lang" class="mini" title="Idioma de escucha">
       <option value="es-ES">ES</option><option value="en-US">EN</option><option value="es-MX">MX</option>
     </select>
+    <button class="icon-btn accent" id="newBtn" title="Guardar esta sesión y empezar otra problemática desde cero">↺ Nueva</button>
     <button class="icon-btn" id="demoBtn" title="Simular una conversación">▶ Demo</button>
     <div class="menu-wrap">
       <button class="icon-btn" id="exportBtn" title="Exportar">⇩</button>
@@ -61,6 +62,10 @@
       <div class="panel-head">
         <div class="seg" id="viewSeg"><button class="on" data-view="graph">Gráfico</button><button data-view="logic">Lógico</button></div>
         <div class="spacer"></div>
+        <div class="cost-wrap">
+          <button class="cost-pill" id="costPill" title="Estimación orientativa de la factura mensual"><span class="lbl2">Factura ≈</span> <b id="costTotal">0 $</b><span class="mo">/mes</span><span class="delta" id="costDelta"></span></button>
+          <div class="cost-pop hidden" id="costPop"></div>
+        </div>
         <button class="icon-btn small" id="addBtn" title="Añadir servicio a mano">＋ Servicio</button>
         <button class="icon-btn small" id="fitBtn" title="Encajar">⤢</button>
       </div>

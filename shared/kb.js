@@ -381,5 +381,105 @@
     return String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ');
   }
 
-  return { CATEGORIES, SERVICES, PROBLEMS, byId, catById, problemById, normalize };
+
+  // ───────── Estimación de costes (USD/mes, precios de lista aproximados en eu-central-1)
+  // [pequeño, medio, grande]. Orientativo: no incluye capa gratuita ni descuentos, y la
+  // transferencia de datos solo de forma aproximada.
+  const SCALES = [
+    { id: 's', name: 'Pequeño', desc: '< 1.000 usuarios/día · pruebas o MVP' },
+    { id: 'm', name: 'Medio', desc: '10.000–50.000 usuarios/día' },
+    { id: 'l', name: 'Grande', desc: '> 200.000 usuarios/día' }
+  ];
+  const PRICES = {
+    route53: [1, 3, 15, 'Zona alojada + consultas DNS'],
+    cloudfront: [5, 85, 500, 'Transferencia de salida de la CDN y peticiones'],
+    globalacc: [25, 60, 250, 'Tarifa fija por acelerador + tráfico'],
+    ivs: [50, 500, 3000, 'Horas de emisión y visualización'],
+    alb: [22, 45, 120, 'Hora de balanceador + LCU'],
+    nlb: [20, 40, 110, 'Hora de balanceador + NLCU'],
+    apigw: [4, 35, 350, 'Por millón de peticiones'],
+    apigwws: [2, 25, 200, 'Mensajes y minutos de conexión'],
+    appsync: [5, 40, 300, 'Operaciones y minutos de conexión'],
+    vpn: [40, 45, 90, 'Hora de conexión VPN + tráfico'],
+    dx: [250, 300, 1000, 'Puerto dedicado + tráfico'],
+    cognito: [0, 50, 500, 'Usuarios activos al mes'],
+    lambda: [2, 20, 150, 'Invocaciones y GB‑segundo'],
+    ecs: [36, 150, 600, 'vCPU y memoria de las tareas Fargate'],
+    eks: [135, 320, 975, 'Plano de control (73 $) + nodos'],
+    ec2asg: [25, 170, 700, 'Instancias Graviton bajo Auto Scaling'],
+    apprunner: [25, 90, 350, 'vCPU y memoria activas'],
+    stepfn: [1, 25, 200, 'Transiciones de estado'],
+    bedrock: [20, 200, 2000, 'Tokens de entrada y salida del modelo'],
+    sagemaker: [100, 600, 3000, 'Instancias de entrenamiento e inferencia'],
+    rekognition: [5, 50, 500, 'Imágenes o minutos de vídeo analizados'],
+    transcribe: [10, 150, 1500, 'Minutos de audio'],
+    mediaconvert: [10, 150, 1500, 'Minutos de vídeo procesados'],
+    iotcore: [5, 50, 400, 'Conexión y mensajes MQTT'],
+    sqs: [1, 5, 50, 'Por millón de mensajes'],
+    sns: [1, 5, 50, 'Publicaciones y entregas'],
+    eventbridge: [1, 10, 100, 'Eventos publicados'],
+    scheduler: [0, 1, 10, 'Invocaciones programadas'],
+    kinesis: [30, 120, 600, 'Stream on‑demand + datos'],
+    firehose: [5, 40, 300, 'GB ingeridos'],
+    msk: [150, 600, 2500, 'Brokers Kafka + almacenamiento'],
+    ses: [1, 10, 100, '0,10 $ por 1.000 emails'],
+    pinpoint: [5, 50, 400, 'SMS y notificaciones'],
+    dms: [30, 150, 600, 'Instancia de replicación (temporal)'],
+    s3: [2, 25, 230, 'GB almacenados + peticiones'],
+    dynamodb: [2, 30, 300, 'Lecturas/escrituras on‑demand + GB'],
+    dax: [60, 250, 900, 'Nodos de caché'],
+    rds: [30, 140, 900, 'Instancia + almacenamiento (Multi‑AZ en medio/grande)'],
+    rdsreplica: [25, 100, 450, 'Instancia réplica'],
+    aurora: [120, 250, 1100, 'Instancias + E/S + almacenamiento'],
+    auroraserverless: [50, 180, 900, 'ACU consumidas + almacenamiento'],
+    elasticache: [15, 100, 500, 'Nodos de caché'],
+    opensearch: [35, 250, 1200, 'Nodos + almacenamiento'],
+    docdb: [70, 300, 1200, 'Instancias + E/S'],
+    efs: [10, 60, 300, 'GB almacenados'],
+    timestream: [10, 60, 400, 'Escrituras, consultas y memoria'],
+    athena: [2, 20, 150, '5 $ por TB escaneado'],
+    glue: [10, 60, 400, 'Horas DPU de los trabajos'],
+    redshift: [90, 400, 2000, 'RPU‑hora serverless'],
+    quicksight: [24, 120, 600, 'Usuarios autores y lectores'],
+    waf: [10, 25, 100, 'ACL + reglas + peticiones'],
+    shield: [3000, 3000, 3000, 'Suscripción fija mensual'],
+    acm: [0, 0, 0, 'Certificados públicos gratuitos'],
+    secrets: [2, 5, 20, '0,40 $ por secreto + llamadas'],
+    kms: [1, 5, 20, '1 $ por clave + peticiones'],
+    iam: [0, 0, 0, 'Sin coste'],
+    cloudwatch: [5, 40, 250, 'Logs, métricas y alarmas'],
+    xray: [2, 15, 100, 'Trazas registradas'],
+    cloudtrail: [0, 5, 30, 'Primer registro gratis; eventos de datos aparte'],
+    guardduty: [5, 40, 250, 'Eventos analizados'],
+    backup: [5, 40, 250, 'GB de copias'],
+    drs: [25, 120, 600, 'Servidores replicados + almacenamiento'],
+    codepipeline: [2, 10, 40, 'Pipelines + minutos de build'],
+    cdk: [0, 0, 0, 'Sin coste'],
+    costexplorer: [0, 1, 5, 'Budgets y consultas a la API'],
+    computeopt: [0, 0, 0, 'Sin coste en su modo básico'],
+    users: [0, 0, 0, ''], onprem: [0, 0, 0, ''], custom: [0, 0, 0, '']
+  };
+  // Cargos implícitos que aparecen al usar ciertos servicios
+  const IMPLICIT = [
+    { id: 'nat', name: 'NAT Gateway y transferencia', when: ['ec2asg', 'ecs', 'eks', 'apprunner', 'rds', 'aurora', 'auroraserverless', 'elasticache', 'opensearch', 'docdb', 'msk'], price: [35, 70, 250], desc: 'Salida a Internet desde subredes privadas' }
+  ];
+  const scaleIdx = sc => Math.max(0, ['s', 'm', 'l'].indexOf(sc));
+
+  /** Estima la factura mensual de una lista de nodos del esquema */
+  function estimate(nodes, scale) {
+    const i = scaleIdx(scale);
+    const items = [];
+    const seen = new Set();
+    for (const n of nodes) {
+      const pr = PRICES[n.service]; if (!pr || seen.has(n.service)) continue;
+      seen.add(n.service);
+      if (pr[i] > 0 || n.service !== 'users') items.push({ id: n.service, name: (byId[n.service] || {}).name || n.service, cost: pr[i], note: pr[3] });
+    }
+    for (const x of IMPLICIT) if (x.when.some(w => seen.has(w))) items.push({ id: x.id, name: x.name, cost: x.price[i], note: x.desc, implicit: true });
+    const list = items.filter(x => !['users', 'onprem', 'custom'].includes(x.id));
+    const total = list.reduce((a, x) => a + x.cost, 0);
+    return { total, items: list.sort((a, b) => b.cost - a.cost), scale: SCALES[i] };
+  }
+
+  return { CATEGORIES, SERVICES, PROBLEMS, byId, catById, problemById, normalize, SCALES, PRICES, estimate };
 });
