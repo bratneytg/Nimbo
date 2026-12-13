@@ -34,7 +34,8 @@ function clauseFrom(orig, re) {
     else if (x.index >= m.index + m[0].length) { end = x.index; break; }
   }
   const out = text.slice(start, end).trim().replace(/^(y|e|además|ademas|también|tambien|pero|aparte|encima|luego|mira|bueno|pues|o sea)[\s,]+/i, '');
-  return out.length > 150 ? '' : out.charAt(0).toUpperCase() + out.slice(1);
+  const clean = out.replace(/\.\s+(?=[a-záéíóúñ])/g, ' ');
+  return clean.length > 150 ? '' : clean.charAt(0).toUpperCase() + clean.slice(1);
 }
 
 function quoteFrom(orig, re) {
