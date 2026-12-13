@@ -344,9 +344,15 @@
       showLive('');
     }
   }
-  $('#micBtn').onclick = () => { stopDemo(); setListening(!st.listening); if (isNarrow() && st.listening) setTab('talk'); };
-  $('#lang').value = localStorage.getItem('nimbo.lang') || (navigator.language.startsWith('en') ? 'en-US' : 'es-ES');
-  $('#lang').onchange = () => { localStorage.setItem('nimbo.lang', $('#lang').value); if (st.listening) { setListening(false); setListening(true); } };
+  $('#micBtn').onclick = () => { stopDemo(); setListening(!st.listening); if (st.listening) toast('🎙️ Escuchando en ' + $('#lang').selectedOptions[0].textContent); if (isNarrow() && st.listening) setTab('talk'); };
+  // Español por defecto, sin depender del idioma del navegador; solo cambia si el usuario lo elige
+  localStorage.removeItem('nimbo.lang');
+  $('#lang').value = localStorage.getItem('nimbo.lang2') || 'es-ES';
+  $('#lang').onchange = () => {
+    localStorage.setItem('nimbo.lang2', $('#lang').value);
+    toast('Idioma de escucha: ' + $('#lang').selectedOptions[0].textContent);
+    if (st.listening) { setListening(false); setTimeout(() => setListening(true), 300); }
+  };
   $('#typer').onsubmit = e => { e.preventDefault(); const v = $('#typeInput').value; $('#typeInput').value = ''; onFinal(v); };
 
   // ───────── Demo

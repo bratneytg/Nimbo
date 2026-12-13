@@ -33,6 +33,7 @@ function load(id) {
   const s = JSON.parse(fs.readFileSync(file(id), 'utf8'));
   s.runtime = { pendingWords: 0, lastAI: 0, timer: null, busy: false };
   s.settings.scale = s.settings.scale || 's';
+  if (!s.settings.userSetAI) s.settings.ai = ai.enabled();
   sessions.set(id, s); return s;
 }
 function persist(s) {
@@ -72,6 +73,7 @@ function addTranscript(s, text, speaker) {
   broadcast(s.id, { type: 'transcript', entry });
 
   const found = rules.analyze(s, entry);
+  console.log(`[voz] ${s.id}: frase de ${entry.text.split(/\s+/).length} palabras → ${found.length} sugerencias por reglas`);
   publish(s, found);
   s.updatedAt = Date.now(); persist(s);
   scheduleAI(s, entry.text.split(/\s+/).length, found.length > 0);
@@ -112,7 +114,9 @@ async function runAI(s, force) {
   s.runtime.busy = true; s.runtime.pendingWords = 0; s.runtime.lastAI = Date.now();
   broadcast(s.id, { type: 'ai', state: 'thinking' });
   try {
+    const t0 = Date.now();
     const { result, usage } = await ai.analyze(s);
+    console.log(`[IA] ${s.id}: ${result.problems.length} problemáticas nuevas en ${Date.now() - t0} ms (${usage.input_tokens || 0}+${usage.output_tokens || 0} tokens)`);
     s.usage.aiCalls++; s.usage.inputTokens += usage.input_tokens || 0; s.usage.outputTokens += usage.output_tokens || 0;
     const L = s.logical;
     if (result.context) L.context = result.context;
@@ -241,7 +245,7 @@ wss.on('connection', ws => {
         }
         break;
       case 'rename': s.name = String(m.name || '').slice(0, 80) || s.name; persist(s); broadcast(s.id, { type: 'renamed', name: s.name }); break;
-      case 'setAI': s.settings.ai = !!m.on; persist(s); broadcast(s.id, { type: 'settings', settings: s.settings }); break;
+      case 'setAI': s.settings.ai = !!m.on; s.settings.userSetAI = true; persist(s); broadcast(s.id, { type: 'settings', settings: s.settings }); break;
       case 'analyzeNow': runAI(s, true); break;
       case 'reset':
         Object.assign(s, { transcript: [], suggestions: [], graph: G.computeEdges(G.emptyGraph()), logical: { context: '', requirements: [], constraints: [], questions: [], decisions: [] } });
