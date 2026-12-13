@@ -34,7 +34,9 @@ function quoteFrom(orig, re) {
 function analyze(session, entry) {
   const recent = session.transcript.slice(-3).map(e => e.text).join(' ');
   const win = KB.normalize(recent);
-  const last = KB.normalize(entry.text);
+  // El dictado parte las ideas en trozos: miramos la frase nueva unida a la anterior
+  const prev = session.transcript.length > 1 ? session.transcript[session.transcript.length - 2].text : '';
+  const last = KB.normalize(prev + ' ' + entry.text);
   const full = KB.normalize(session.transcript.map(e => e.text).join(' '));
   const known = new Set(session.suggestions.map(s => s.problem).filter(Boolean));
   const inGraph = new Set(session.graph.nodes.map(n => n.service));
@@ -48,7 +50,7 @@ function analyze(session, entry) {
     const hits = res.filter(r => r.test(win)).length;
     out.push({
       id: newId('s'), kind: 'problem', problem: p.id, title: p.title, requirement: p.req,
-      quote: quoteFrom(entry.text, new RegExp(hitLast.source, 'i')) || entry.text.slice(0, 120),
+      quote: quoteFrom(prev + ' ' + entry.text, new RegExp(hitLast.source, 'i')) || entry.text.slice(0, 120),
       ask: p.ask || '', confidence: Math.min(1, 0.55 + hits * 0.15),
       source: 'reglas', status: 'open', at: Date.now(),
       options: rankOptions(p, full)
@@ -57,7 +59,7 @@ function analyze(session, entry) {
 
   for (const { s, re } of mentionRes) {
     if (inGraph.has(s.id) || known.has('mention:' + s.id)) continue;
-    if (re.test(last)) {
+    if (re.test(KB.normalize(entry.text))) {
       out.push({
         id: newId('m'), kind: 'mention', problem: 'mention:' + s.id, title: 'Ya usáis ' + s.name,
         requirement: '', quote: quoteFrom(entry.text, new RegExp('(' + s.aliases.join('|') + ')', 'i')), ask: '',

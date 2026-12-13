@@ -3,7 +3,7 @@ const KB = require('../../shared/kb.js');
 
 const API_KEY = process.env.ANTHROPIC_API_KEY || '';
 const MODEL = process.env.AI_MODEL || 'claude-haiku-5-5';
-const MAX_TOKENS = Number(process.env.AI_MAX_TOKENS || 1400);
+const MAX_TOKENS = Number(process.env.AI_MAX_TOKENS || 3000);
 
 const CATALOG = KB.SERVICES.filter(s => !['users', 'custom'].includes(s.id))
   .map(s => `${s.id}: ${s.name} (${s.cat})`).join('\n');
@@ -12,7 +12,7 @@ const SYSTEM = `Eres un arquitecto de soluciones AWS senior que escucha en direc
 Tu trabajo: detectar problemáticas técnicas y proponer servicios/configuraciones de AWS concretos, y mantener un esquema lógico de la solución.
 
 Reglas:
-- Responde SOLO con JSON válido, sin texto alrededor, en español.
+- Entrega SIEMPRE el resultado llamando a la herramienta "informe", en español.
 - Usa EXCLUSIVAMENTE estos ids de servicio en "services" (si algo no existe, usa "custom" con "label"):
 ${CATALOG}
 - Propón como máximo 2 problemáticas NUEVAS por llamada, y solo si la conversación las justifica de verdad. No repitas las ya detectadas.
@@ -33,6 +33,55 @@ Formato:
  ]
 }`;
 
+const svcItem = { oneOf: [{ type: 'string' }, { type: 'object', properties: { service: { type: 'string' }, label: { type: 'string' }, note: { type: 'string' } }, required: ['service'] }] };
+const TOOL = {
+  name: 'informe',
+  description: 'Entrega el análisis de la conversación: contexto, requisitos, restricciones, preguntas y problemáticas nuevas con opciones de AWS.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      context: { type: 'string' },
+      requirements: { type: 'array', items: { type: 'string' } },
+      constraints: { type: 'array', items: { type: 'string' } },
+      questions: { type: 'array', items: { type: 'string' } },
+      problems: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            title: { type: 'string' }, quote: { type: 'string' }, requirement: { type: 'string' },
+            options: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  title: { type: 'string' }, services: { type: 'array', items: svcItem }, why: { type: 'string' },
+                  pros: { type: 'array', items: { type: 'string' } }, cons: { type: 'array', items: { type: 'string' } },
+                  cost: { type: 'string', enum: ['$', '$$', '$$$', ''] },
+                  edges: { type: 'array', items: { type: 'array', items: { type: 'string' } } }
+                },
+                required: ['title', 'services', 'why']
+              }
+            }
+          },
+          required: ['title', 'options']
+        }
+      }
+    },
+    required: ['context', 'requirements', 'questions', 'problems']
+  }
+};
+
+function extract(data) {
+  const blocks = data.content || [];
+  const tool = blocks.find(b => b.type === 'tool_use' && b.input);
+  if (tool) return tool.input;
+  const text = blocks.filter(b => b.type === 'text').map(b => b.text).join('');
+  const a = text.indexOf('{'), z = text.lastIndexOf('}');
+  if (a >= 0 && z > a) { try { return JSON.parse(text.slice(a, z + 1)); } catch { /* sigue abajo */ } }
+  throw new Error(`respuesta sin informe (stop_reason=${data.stop_reason}, bloques=${blocks.map(b => b.type).join(',') || 'ninguno'}): ${text.slice(0, 120)}`);
+}
+
 function enabled() { return !!API_KEY; }
 
 async function analyze(session) {
@@ -44,13 +93,11 @@ async function analyze(session) {
   const res = await fetch((process.env.AI_BASE_URL || 'https://api.anthropic.com') + '/v1/messages', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-api-key': API_KEY, 'anthropic-version': '2023-06-01' },
-    body: JSON.stringify({ model: MODEL, max_tokens: MAX_TOKENS, system: SYSTEM, messages: [{ role: 'user', content: user }] })
+    body: JSON.stringify({ model: MODEL, max_tokens: MAX_TOKENS, system: SYSTEM, tools: [TOOL], tool_choice: { type: 'tool', name: 'informe' }, messages: [{ role: 'user', content: user }] })
   });
   if (!res.ok) throw new Error('API ' + res.status + ': ' + (await res.text()).slice(0, 200));
   const data = await res.json();
-  const text = (data.content || []).map(c => c.text || '').join('');
-  const json = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
-  return { result: sanitize(json), usage: data.usage || {} };
+  return { result: sanitize(extract(data)), usage: data.usage || {} };
 }
 
 function sanitize(j) {

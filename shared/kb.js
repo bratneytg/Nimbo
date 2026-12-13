@@ -129,7 +129,7 @@
     },
     {
       id: 'slowdb', title: 'Base de datos lenta', req: 'Las consultas deben responder en milisegundos',
-      triggers: ['(base de datos|bbdd|bd|consultas?|queries|query) (va |van |esta |estan |muy )?(lent|tarda|saturad)', 'consultas? lentas?', 'cuello de botella', 'la base de datos no (da|puede|aguanta)', 'muchas lecturas'],
+      triggers: ['(base de datos|bbdd|\\bbd\\b|consultas?|queries|query|mysql|postgres).{0,40}(lent|tarda|satur|colaps|no (da|aguanta|responde))', 'consultas? lentas?', 'cuello de botella', 'la base de datos no (da|puede|aguanta)', 'muchas lecturas'],
       ask: '¿Predominan las lecturas o las escrituras? ¿Qué consultas son las más lentas?',
       options: [
         opt('db-cache', 'Caché con ElastiCache', ['elasticache'], 'Guarda en memoria los resultados más pedidos y descarga la base de datos.', ['Respuestas en < 1 ms', 'Gran ahorro de lecturas'], ['Invalidar caché añade complejidad'], { cost: '$$', prefer: ['cache', 'redis', 'sesiones'] }),
