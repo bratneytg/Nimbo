@@ -118,7 +118,7 @@
   // prefer:   palabras que, si han salido en la conversación, suben esa opción al primer puesto
   const PROBLEMS = [
     {
-      id: 'scale', title: 'Picos de tráfico y escalado', req: 'El sistema debe escalar ante picos de carga',
+      id: 'scale', statement: 'La aplicación no soporta los picos de tráfico y se cae o se satura.', title: 'Picos de tráfico y escalado', req: 'El sistema debe escalar ante picos de carga',
       triggers: ['picos? de (trafico|carga|usuarios|visitas)', 'escal(ar|ado|abilidad)', 'se (cae|caen|colapsa|satura)', 'mucho trafico', 'black friday', 'no aguanta', 'muchos usuarios', 'demasiad[ao]s? peticiones', 'saturad[oa]'],
       ask: '¿Cuántos usuarios concurrentes esperáis en el pico y cuánto dura?',
       options: [
@@ -128,7 +128,7 @@
       ]
     },
     {
-      id: 'slowdb', title: 'Base de datos lenta', req: 'Las consultas deben responder en milisegundos',
+      id: 'slowdb', statement: 'La base de datos responde lenta y frena a toda la aplicación.', title: 'Base de datos lenta', req: 'Las consultas deben responder en milisegundos',
       triggers: ['(base de datos|bbdd|\\bbd\\b|consultas?|queries|query|mysql|postgres).{0,40}(lent|tarda|satur|colaps|no (da|aguanta|responde))', 'consultas? lentas?', 'cuello de botella', 'la base de datos no (da|puede|aguanta)', 'muchas lecturas'],
       ask: '¿Predominan las lecturas o las escrituras? ¿Qué consultas son las más lentas?',
       options: [
@@ -138,7 +138,7 @@
       ]
     },
     {
-      id: 'relational', title: 'Necesidad de base de datos relacional', req: 'Persistencia relacional con transacciones',
+      id: 'relational', statement: 'Hace falta guardar datos estructurados con relaciones y transacciones.', title: 'Necesidad de base de datos relacional', req: 'Persistencia relacional con transacciones',
       triggers: ['base de datos relacional', 'necesitamos (una )?base de datos', '\\bsql\\b', 'transacciones', 'tablas relacionadas', 'joins?'],
       ask: '¿Qué volumen de datos y cuántas transacciones por segundo?',
       options: [
@@ -147,7 +147,7 @@
       ]
     },
     {
-      id: 'nosql', title: 'Datos flexibles / clave‑valor a gran escala', req: 'Acceso por clave con latencia baja a cualquier escala',
+      id: 'nosql', statement: 'Se necesita guardar muchos datos flexibles con acceso muy rápido por clave.', title: 'Datos flexibles / clave‑valor a gran escala', req: 'Acceso por clave con latencia baja a cualquier escala',
       triggers: ['nosql', 'clave.valor', 'sin esquema', 'documentos json', 'millones de (registros|eventos|escrituras)', 'carrito', 'sesiones de usuario'],
       options: [
         opt('nosql-ddb', 'DynamoDB', ['dynamodb'], 'NoSQL serverless con latencia de milisegundos a cualquier escala.', ['Sin servidores', 'Escala infinita'], ['Diseñar bien las claves de acceso'], { cost: '$' }),
@@ -155,7 +155,7 @@
       ]
     },
     {
-      id: 'files', title: 'Almacenamiento de archivos e imágenes', req: 'Guardar ficheros subidos por usuarios de forma duradera',
+      id: 'files', statement: 'Los archivos de los usuarios (fotos, documentos) no tienen un almacenamiento adecuado.', title: 'Almacenamiento de archivos e imágenes', req: 'Guardar ficheros subidos por usuarios de forma duradera',
       triggers: ['(sub(ir|en|imos|ida)|almacenar|guardar|cargan?)( de)? (los |las |sus )?(archivos|ficheros|imagenes|fotos|videos|documentos|pdfs?|adjuntos)', 'archivos estaticos', 'imagenes', 'almacenamiento', 'disco (esta )?lleno', 'se llena el disco', 'disco se llena', 'nos quedamos sin (disco|espacio)'],
       ask: '¿Qué tamaño medio tienen los archivos y cada cuánto se consultan?',
       options: [
@@ -164,7 +164,7 @@
       ]
     },
     {
-      id: 'latency', title: 'Latencia para usuarios lejanos', req: 'Baja latencia para usuarios de distintas regiones',
+      id: 'latency', statement: 'Los usuarios lejanos sufren una web lenta por la distancia.', title: 'Latencia para usuarios lejanos', req: 'Baja latencia para usuarios de distintas regiones',
       triggers: ['latencia', '(usuarios|clientes) en (todo el mundo|otros paises|america|asia|latam|latinoamerica|sudamerica|europa|estados unidos|mexico)', 'latinoamerica', '(carga|va|tarda) lent[oa] (la web|la pagina|la app)', 'la web (va|carga) lenta', 'global', 'internacional'],
       ask: '¿Dónde están geográficamente vuestros usuarios?',
       options: [
@@ -174,7 +174,7 @@
       ]
     },
     {
-      id: 'auth', title: 'Login y gestión de usuarios', req: 'Autenticación segura de usuarios',
+      id: 'auth', statement: 'Hay que gestionar el registro y el inicio de sesión de forma segura.', title: 'Login y gestión de usuarios', req: 'Autenticación segura de usuarios',
       triggers: ['login', 'inicio de sesion', 'autenticacion', 'autentic', 'registro de usuarios', 'contrasenas?', '\\bmfa\\b', 'doble factor', 'iniciar sesion con google', 'oauth', 'jwt'],
       ask: '¿Necesitáis login social (Google/Apple) o empresarial (SAML)?',
       options: [
@@ -182,7 +182,7 @@
       ]
     },
     {
-      id: 'decouple', title: 'Procesos lentos o acoplados', req: 'Procesar tareas pesadas de forma asíncrona',
+      id: 'decouple', statement: 'Procesos pesados bloquean las peticiones o se pierden cuando fallan.', title: 'Procesos lentos o acoplados', req: 'Procesar tareas pesadas de forma asíncrona',
       triggers: ['asincron', 'desacopl', 'procesos? (pesados?|largos?|lentos?)', 'tarda (mucho|minutos)', 'cola', 'en segundo plano', 'background', 'reintent', 'se pierden (pedidos|mensajes|eventos)'],
       ask: '¿Qué pasa hoy si un proceso falla a mitad? ¿Se puede reintentar?',
       options: [
@@ -192,14 +192,14 @@
       ]
     },
     {
-      id: 'workflow', title: 'Flujos de varios pasos', req: 'Orquestar procesos de negocio con varios pasos',
+      id: 'workflow', statement: 'Un proceso de negocio tiene varios pasos que hay que coordinar y reintentar.', title: 'Flujos de varios pasos', req: 'Orquestar procesos de negocio con varios pasos',
       triggers: ['flujo de trabajo', 'workflow', 'orquest', 'varios pasos', 'paso a paso', 'proceso de (pedido|compra|pago|alta)', 'saga', 'aprobacion'],
       options: [
         opt('wf-sfn', 'Step Functions', ['stepfn'], 'Máquina de estados visual con reintentos, esperas y compensaciones.', ['Visibilidad de cada ejecución', 'Sin código de orquestación'], [], { cost: '$' })
       ]
     },
     {
-      id: 'realtime', title: 'Comunicación en tiempo real', req: 'Actualizaciones en tiempo real a los clientes',
+      id: 'realtime', statement: 'Los clientes necesitan recibir actualizaciones al instante.', title: 'Comunicación en tiempo real', req: 'Actualizaciones en tiempo real a los clientes',
       triggers: ['tiempo real', 'en directo', 'chat', 'notificaciones en vivo', 'websocket', 'push en vivo', 'actualizar(se)? (al instante|solo)'],
       ask: '¿Cuántas conexiones simultáneas y de qué tamaño son los mensajes?',
       options: [
@@ -208,7 +208,7 @@
       ]
     },
     {
-      id: 'streaming', title: 'Ingesta masiva de eventos', req: 'Ingerir flujos de eventos de alto volumen',
+      id: 'streaming', statement: 'Llega un volumen muy alto de eventos que hay que ingerir en tiempo real.', title: 'Ingesta masiva de eventos', req: 'Ingerir flujos de eventos de alto volumen',
       triggers: ['streaming de (datos|eventos)', 'clickstream', 'telemetria', 'millones de eventos', 'eventos por segundo', 'ingesta', 'kafka'],
       options: [
         opt('st-kinesis', 'Kinesis Data Streams + Lambda', ['kinesis', 'lambda'], 'Streaming gestionado con orden por partición.', ['Serverless (modo on‑demand)'], [], { cost: '$$' }),
@@ -217,7 +217,7 @@
       ]
     },
     {
-      id: 'monitor', title: 'Falta de visibilidad y alertas', req: 'Monitorizar y alertar ante errores',
+      id: 'monitor', statement: 'No hay visibilidad: los fallos se descubren tarde o por los clientes.', title: 'Falta de visibilidad y alertas', req: 'Monitorizar y alertar ante errores',
       triggers: ['no sabemos (que|por que|cuando)', 'monitoriz', '\\blogs?\\b', 'alertas?', 'metricas', 'nos enteramos (tarde|por los clientes)', 'observabilidad', 'depurar', 'debug'],
       ask: '¿Qué métricas de negocio indican que algo va mal?',
       options: [
@@ -226,7 +226,7 @@
       ]
     },
     {
-      id: 'attacks', title: 'Ataques, bots y DDoS', req: 'Proteger la aplicación frente a ataques',
+      id: 'attacks', statement: 'La aplicación recibe ataques, bots o tráfico malicioso.', title: 'Ataques, bots y DDoS', req: 'Proteger la aplicación frente a ataques',
       triggers: ['ataques?', 'ddos', '\\bbots?\\b', 'hackers?', 'inyeccion sql', 'scraping', 'nos han atacado', 'seguridad de la web', 'trafico malicioso', 'fuerza bruta'],
       ask: '¿Qué tipo de ataque habéis sufrido y contra qué endpoint?',
       options: [
@@ -235,7 +235,7 @@
       ]
     },
     {
-      id: 'secrets', title: 'Credenciales expuestas o en el código', req: 'Gestionar secretos de forma segura',
+      id: 'secrets', statement: 'Las credenciales están en el código o sin protección.', title: 'Credenciales expuestas o en el código', req: 'Gestionar secretos de forma segura',
       triggers: ['contrasenas? (en el codigo|en claro|hardcode)', 'credenciales', 'secretos?', 'api keys?', 'claves? de (api|acceso)', '\\.env', 'variables de entorno'],
       options: [
         opt('sec-sm', 'Secrets Manager', ['secrets'], 'Secretos cifrados con rotación automática de contraseñas de BD.', ['Rotación automática'], ['0,40 $/secreto/mes'], { cost: '$' }),
@@ -243,7 +243,7 @@
       ]
     },
     {
-      id: 'containers', title: 'Despliegue de contenedores', req: 'Ejecutar la aplicación en contenedores',
+      id: 'containers', statement: 'La aplicación va en contenedores y necesita dónde ejecutarse.', title: 'Despliegue de contenedores', req: 'Ejecutar la aplicación en contenedores',
       triggers: ['docker', 'contenedor', 'kubernetes', 'k8s', 'microservicios', 'imagen de docker'],
       options: [
         opt('ct-fargate', 'ECS Fargate', ['ecs'], 'Contenedores sin servidores que gestionar.', ['Sencillo', 'Integración nativa'], [], { cost: '$$' }),
@@ -252,14 +252,14 @@
       ]
     },
     {
-      id: 'serverless', title: 'Querer evitar gestionar servidores', req: 'Minimizar la operación de infraestructura',
+      id: 'serverless', statement: 'El equipo no quiere gestionar ni mantener servidores.', title: 'Querer evitar gestionar servidores', req: 'Minimizar la operación de infraestructura',
       triggers: ['serverless', 'sin servidor', 'no queremos (gestionar|mantener) servidores', 'pagar (solo )?por (uso|lo que)', 'olvidarnos de los servidores'],
       options: [
         opt('sl-api', 'API Gateway + Lambda + DynamoDB', ['apigw', 'lambda', 'dynamodb'], 'El trío serverless clásico: cero servidores, pago por uso.', ['Coste casi cero en reposo'], [], { cost: '$' })
       ]
     },
     {
-      id: 'cron', title: 'Tareas programadas', req: 'Ejecutar procesos periódicos',
+      id: 'cron', statement: 'Hay tareas que deben ejecutarse periódicamente.', title: 'Tareas programadas', req: 'Ejecutar procesos periódicos',
       triggers: ['\\bcron\\b', 'tareas? programadas?', 'cada (noche|dia|hora|semana|manana)', 'todas las noches', 'job nocturno', 'proceso nocturno', 'batch'],
       options: [
         opt('cron-sched', 'EventBridge Scheduler + Lambda', ['scheduler', 'lambda'], 'Programación tipo cron sin servidor encendido.', ['Barato', 'Reintentos'], ['Máximo 15 min por ejecución'], { cost: '$' }),
@@ -267,14 +267,14 @@
       ]
     },
     {
-      id: 'search', title: 'Búsqueda de texto', req: 'Búsqueda rápida y relevante',
+      id: 'search', statement: 'Las búsquedas de texto son lentas o poco relevantes.', title: 'Búsqueda de texto', req: 'Búsqueda rápida y relevante',
       triggers: ['buscador', 'busqueda (de texto|full ?text|por texto)', 'autocomplet', 'busquedas lentas', 'filtrar productos', 'like %'],
       options: [
         opt('srch-os', 'OpenSearch (Serverless)', ['opensearch'], 'Búsqueda full‑text, facetas, autocompletado y vectores.', ['Relevancia y facetas'], ['Sincronizar desde la BD principal'], { cost: '$$' })
       ]
     },
     {
-      id: 'analytics', title: 'Informes y analítica', req: 'Analizar datos sin afectar a producción',
+      id: 'analytics', statement: 'Se necesitan informes y análisis sin cargar la base de datos de producción.', title: 'Informes y analítica', req: 'Analizar datos sin afectar a producción',
       triggers: ['informes?', 'analitica', 'reporting', 'dashboard', '\\bbi\\b', 'business intelligence', 'data lake', 'cuadro de mando', 'kpis?'],
       options: [
         opt('an-lake', 'Data lake: S3 + Glue + Athena', ['s3', 'glue', 'athena'], 'SQL sobre ficheros en S3; pagas solo por consulta.', ['Muy barato', 'No toca producción'], [], { cost: '$' }),
@@ -282,7 +282,7 @@
       ]
     },
     {
-      id: 'ai', title: 'Funciones de IA', req: 'Incorporar capacidades de inteligencia artificial',
+      id: 'ai', statement: 'Se quieren incorporar funciones de inteligencia artificial.', title: 'Funciones de IA', req: 'Incorporar capacidades de inteligencia artificial',
       triggers: ['inteligencia artificial', '\\bia\\b', 'chatbot', 'asistente virtual', '\\bllm\\b', 'generativa', 'machine learning', 'modelo predictivo', 'recomendaciones personalizadas', 'resumir documentos'],
       options: [
         opt('ai-bedrock', 'Bedrock (modelos fundacionales)', ['bedrock'], 'Accede a Claude y otros modelos por API, con RAG sobre tus datos.', ['Sin entrenar nada', 'Datos privados'], [], { cost: '$$' }),
@@ -290,15 +290,15 @@
       ]
     },
     {
-      id: 'email', title: 'Envío de emails y notificaciones', req: 'Comunicar con los usuarios',
-      triggers: ['enviar (emails?|correos?|mails?)', 'newsletter', 'notificaciones push', '\\bsms\\b', 'correos? de confirmacion', 'whatsapp'],
+      id: 'email', statement: 'Hay que enviar emails, SMS o notificaciones a los usuarios.', title: 'Envío de emails y notificaciones', req: 'Comunicar con los usuarios',
+      triggers: ['(enviar|mandar|envio de|mandamos|enviamos) (los |las |un |una )?(emails?|correos?|mails?|sms|notificaciones)', 'newsletter', 'notificaciones push', '\\bsms\\b', 'correos? de confirmacion', 'whatsapp'],
       options: [
         opt('em-ses', 'SES para emails', ['ses'], 'Emails transaccionales con alta entregabilidad.', ['0,10 $ por 1.000 emails'], [], { cost: '$' }),
         opt('em-sns', 'SNS / End User Messaging (push y SMS)', ['sns', 'pinpoint'], 'Push móvil, SMS y WhatsApp.', [], [], { cost: '$', prefer: ['push', 'sms', 'whatsapp', 'movil'] })
       ]
     },
     {
-      id: 'ha', title: 'Alta disponibilidad y caídas', req: 'Disponibilidad ≥ 99,9 % y recuperación ante desastres',
+      id: 'ha', statement: 'Una caída deja el servicio parado o con riesgo de perder datos.', title: 'Alta disponibilidad y caídas', req: 'Disponibilidad ≥ 99,9 % y recuperación ante desastres',
       triggers: ['alta disponibilidad', 'caida', 'se cayo', 'se nos cayo', 'downtime', 'punto unico de fallo', 'redundancia', 'multi.?az', 'multi.?region', 'desastre', 'disponibilidad', '\\bsla\\b', 'perder datos'],
       ask: '¿Cuánto tiempo de caída (RTO) y de datos perdidos (RPO) es aceptable?',
       options: [
@@ -308,7 +308,7 @@
       ]
     },
     {
-      id: 'cost', title: 'Costes elevados', req: 'Reducir el coste mensual de AWS',
+      id: 'cost', statement: 'La factura de AWS es más alta de lo necesario.', title: 'Costes elevados', req: 'Reducir el coste mensual de AWS',
       triggers: ['(muy |demasiado )?car[oa]s?\\b', 'factura', 'costes?', 'gastamos (mucho|demasiado)', 'ahorrar', 'presupuesto', 'optimizar costes'],
       ask: '¿Qué servicios concentran la mayor parte de la factura?',
       options: [
@@ -318,7 +318,7 @@
       ]
     },
     {
-      id: 'hybrid', title: 'Conexión con la red de la oficina', req: 'Conectar AWS con la infraestructura on‑premise',
+      id: 'hybrid', statement: 'Los sistemas de la oficina o del centro de datos propio deben conectarse con AWS.', title: 'Conexión con la red de la oficina', req: 'Conectar AWS con la infraestructura on‑premise',
       triggers: ['on ?prem', 'oficina', 'centro de datos', 'servidores propios', 'red (privada|corporativa)', 'conectar con (nuestra|la) red', 'hibrid'],
       options: [
         opt('hy-vpn', 'Site‑to‑Site VPN', ['onprem', 'vpn'], 'Túnel cifrado por Internet, listo en minutos.', ['Barato', 'Rápido de montar'], ['Ancho de banda variable'], { cost: '$' }),
@@ -326,7 +326,7 @@
       ]
     },
     {
-      id: 'migration', title: 'Migración a AWS', req: 'Migrar sistemas existentes con mínima parada',
+      id: 'migration', statement: 'Hay que mover sistemas existentes a AWS con la mínima parada.', title: 'Migración a AWS', req: 'Migrar sistemas existentes con mínima parada',
       triggers: ['migr(ar|acion)', 'mover (todo )?a aws', 'pasar(nos)? a (la nube|aws)', 'lift and shift', 'desde (azure|google cloud|gcp|nuestro servidor)'],
       options: [
         opt('mig-dms', 'DMS para la base de datos', ['dms'], 'Replicación continua para migrar con casi cero downtime.', ['Mínima parada'], [], { cost: '$$' }),
@@ -334,7 +334,7 @@
       ]
     },
     {
-      id: 'cicd', title: 'Despliegues manuales', req: 'Despliegues automáticos y reproducibles',
+      id: 'cicd', statement: 'Los despliegues se hacen a mano y son lentos o arriesgados.', title: 'Despliegues manuales', req: 'Despliegues automáticos y reproducibles',
       triggers: ['despliegues? (manual|a mano)', 'desplegamos a mano', 'ci.?cd', 'pipeline', 'subimos por ftp', 'infraestructura como codigo', 'entornos de (prueba|staging)'],
       options: [
         opt('ci-pipe', 'CodePipeline + CodeBuild', ['codepipeline'], 'Construye y despliega en cada push a la rama principal.', ['Nativo AWS'], [], { cost: '$' }),
@@ -342,7 +342,7 @@
       ]
     },
     {
-      id: 'video', title: 'Vídeo y multimedia', req: 'Servir vídeo de forma eficiente',
+      id: 'video', statement: 'Hay que procesar y servir vídeo de forma eficiente.', title: 'Vídeo y multimedia', req: 'Servir vídeo de forma eficiente',
       triggers: ['videos?', 'streaming de video', 'en directo', 'transcodific', 'directos'],
       options: [
         opt('vid-vod', 'VOD: S3 + MediaConvert + CloudFront', ['s3', 'mediaconvert', 'cloudfront'], 'Convierte a HLS en varias calidades y sirve por CDN.', ['Calidad adaptativa'], [], { cost: '$$' }),
@@ -350,21 +350,21 @@
       ]
     },
     {
-      id: 'iot', title: 'Dispositivos IoT', req: 'Conectar y gestionar dispositivos',
+      id: 'iot', statement: 'Hay dispositivos o sensores que deben conectarse y enviar datos.', title: 'Dispositivos IoT', req: 'Conectar y gestionar dispositivos',
       triggers: ['\\biot\\b', 'sensores?', 'dispositivos conectados', 'mqtt', 'telemetria de (maquinas|dispositivos)'],
       options: [
         opt('iot-core', 'IoT Core + Timestream', ['iotcore', 'timestream'], 'MQTT seguro y series temporales para las lecturas.', [], [], { cost: '$$' })
       ]
     },
     {
-      id: 'dns', title: 'Dominio y certificados HTTPS', req: 'Dominio propio con HTTPS',
+      id: 'dns', statement: 'Falta dominio propio con HTTPS bien configurado.', title: 'Dominio y certificados HTTPS', req: 'Dominio propio con HTTPS',
       triggers: ['dominio', '\\bdns\\b', 'https', 'certificado', '\\bssl\\b', '\\btls\\b'],
       options: [
         opt('dns-r53', 'Route 53 + Certificate Manager', ['route53', 'acm'], 'DNS gestionado y certificados gratuitos que se renuevan solos.', ['Certificados gratis'], [], { cost: '$' })
       ]
     },
     {
-      id: 'access', title: 'Permisos y accesos', req: 'Aplicar mínimo privilegio y auditoría',
+      id: 'access', statement: 'Los permisos son demasiado amplios y no se sabe quién hace qué.', title: 'Permisos y accesos', req: 'Aplicar mínimo privilegio y auditoría',
       triggers: ['permisos', 'todos (somos|son) (admin|administradores)', 'cuenta root', 'quien ha (borrado|cambiado)', 'auditoria', 'cumplimiento', 'rgpd', 'gdpr'],
       options: [
         opt('acc-iam', 'IAM Identity Center + CloudTrail', ['iam', 'cloudtrail'], 'Acceso SSO con roles de mínimo privilegio y registro de todo.', ['Sabes quién hizo qué'], [], { cost: '$' }),

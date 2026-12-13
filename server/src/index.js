@@ -108,7 +108,7 @@ async function runAI(s, force) {
     for (const p of result.problems) {
       const dup = s.suggestions.find(x => KB.normalize(x.title) === KB.normalize(p.title));
       if (dup) continue;
-      const sug = { id: rules.newId('a'), kind: 'problem', problem: 'ia:' + KB.normalize(p.title).slice(0, 40), title: p.title, requirement: p.requirement, quote: p.quote, ask: '', confidence: 0.85, source: 'ia', status: 'open', at: Date.now(), options: p.options };
+      const sug = { id: rules.newId('a'), kind: 'problem', problem: 'ia:' + KB.normalize(p.title).slice(0, 40), title: p.title, statement: p.statement, requirement: p.requirement, quote: p.quote, ask: '', confidence: 0.85, source: 'ia', status: 'open', at: Date.now(), options: p.options };
       s.suggestions.push(sug);
       if (p.requirement) merge(L.requirements, [p.requirement]);
       broadcast(s.id, { type: 'suggestion', suggestion: sug });
@@ -126,6 +126,7 @@ function select(s, sugId, optId) {
   const sug = s.suggestions.find(x => x.id === sugId); if (!sug) return;
   const o = sug.options.find(x => x.id === optId); if (!o) return;
   const { added, touched } = G.applyServices(s.graph, o.services, { origin: o.existing ? 'existente' : sug.source, problem: sug.id, option: o.id, edges: o.edges });
+  if (sug.status !== 'open') return; // ya hay una decisión para esta problemática
   sug.status = 'applied'; sug.chosen = o.title;
   const label = o.existing ? 'Existente: ' + o.title.replace(/^Añadir | como existente$/g, '') : `${sug.title} → ${o.title}`;
   s.logical.decisions.push({ at: Date.now(), problem: sug.title, choice: o.title, services: o.services.map(x => (typeof x === 'string' ? x : x.service)), text: label, tip: o.tip ? o.why : '' });

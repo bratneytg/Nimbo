@@ -101,17 +101,23 @@
     return `<span class="chip" style="background:${c.color}">${esc(typeof id === 'object' && id.label ? id.label : s.name)}</span>`;
   }
   function renderCards() {
-    const list = st.session.suggestions.slice().sort((a, b) => (a.status === 'open' ? 0 : 1) - (b.status === 'open' ? 0 : 1) || b.at - a.at);
-    const open = list.filter(x => x.status === 'open').length;
+    // Solo problemáticas pendientes: al decidir (o descartar) desaparecen, para no tener dos soluciones a lo mismo
+    const list = st.session.suggestions.filter(x => x.status === 'open').sort((a, b) => b.at - a.at);
+    const open = list.length;
+    const solved = st.session.suggestions.filter(x => x.status === 'applied').length;
+    $('#solved').innerHTML = solved ? `✓ ${solved} problemática${solved > 1 ? 's' : ''} resuelta${solved > 1 ? 's' : ''} · <a href="#" id="seeLogic">ver decisiones</a>` : '';
     $('#openCount').textContent = open;
     $('#tabBadge').textContent = open; $('#tabBadge').classList.toggle('hidden', !open);
-    if (!list.length) { $('#cards').innerHTML = '<div class="empty"><div class="empty-ico">💡</div><p>Aquí aparecerán los servicios recomendados en cuanto se detecte una problemática.</p></div>'; return; }
+    if (!list.length) {
+      $('#cards').innerHTML = solved ? '<div class="empty"><div class="empty-ico">✅</div><p>Todo decidido. Sigue hablando y aparecerán nuevas problemáticas.</p></div>' : '<div class="empty"><div class="empty-ico">💡</div><p>Aquí aparecerán las problemáticas detectadas con los servicios recomendados.</p></div>';
+      return;
+    }
     const box = $('#cards'); box.querySelector('.empty') && box.querySelector('.empty').remove();
     const keep = new Set();
     let prev = null;
     for (const s of list) {
       keep.add(s.id);
-      const html = cardHTML(s), sig = s.status + '|' + s.options.length + '|' + (s.chosen || '');
+      const html = cardHTML(s), sig = s.options.length + '|' + s.options.map(o => o.id).join(',');
       let el = box.querySelector(`.sug[data-id="${s.id}"]`);
       if (!el || el.dataset.sig !== sig) {
         const t = document.createElement('template'); t.innerHTML = html.trim();
@@ -123,22 +129,22 @@
       if (want !== el) (prev ? prev.after(el) : box.prepend(el));
       prev = el;
     }
-    box.querySelectorAll('.sug').forEach(el => { if (!keep.has(el.dataset.id)) el.remove(); });
+    box.querySelectorAll('.sug').forEach(el => { if (!keep.has(el.dataset.id) && !el.classList.contains('leaving')) { el.classList.add('leaving'); setTimeout(() => el.remove(), 320); } });
   }
   const cardHTML = s => `
-      <article class="sug ${s.status}" data-id="${s.id}">
-        <div class="sug-head"><div class="sug-title">${esc(s.title)}</div><span class="src ${s.source}">${s.source === 'ia' ? '✦ IA' : '⚡ Al instante'}</span>${s.status === 'open' ? `<button class="x" data-dismiss="${s.id}" title="Descartar">✕</button>` : ''}</div>
+      <article class="sug open" data-id="${s.id}">
+        <div class="sug-head"><span class="lbl">Problemática</span><span class="src ${s.source}">${s.source === 'ia' ? '✦ IA' : '⚡ Al instante'}</span><button class="x" data-dismiss="${s.id}" title="Descartar esta problemática">✕</button></div>
+        <div class="sug-title">${esc(s.title)}</div>
+        ${s.statement ? `<div class="stmt">${esc(s.statement)}</div>` : ''}
         ${s.quote ? `<div class="quote">“${esc(s.quote)}”</div>` : ''}
-        ${s.status === 'applied' ? `<div class="done">✓ ${esc(s.chosen)}</div>` : s.status === 'dismissed' ? '<div class="muted">Descartada</div>' : `
-        <div class="opts">${s.options.map(o => `
-          <button class="opt ${o.recommended ? 'rec' : ''}" data-s="${s.id}" data-o="${o.id}">
-            <div class="ot">${esc(o.title)} ${o.recommended ? '<span class="rec-tag">Recomendada</span>' : ''}<span class="cost">${esc(o.cost || '')}</span></div>
-            <div class="why">${esc(o.why)}</div>
-            <div class="chips">${(o.services || []).map(chip).join('')}</div>
-            ${(o.pros && o.pros.length) || (o.cons && o.cons.length) ? `<div class="pc">${(o.pros || []).map(p => `<span class="p">+ ${esc(p)}</span>`).join('')}${(o.cons || []).map(c => `<span class="c">− ${esc(c)}</span>`).join('')}</div>` : ''}
-            <span class="add">${o.tip ? 'Anotar ✓' : 'Añadir al esquema →'}</span>
-          </button>`).join('')}</div>
-        ${s.ask ? `<div class="ask">❓ ${esc(s.ask)}</div>` : ''}`}
+        <div class="opts">${s.options.map(o => {
+          const tip = [o.why, ...(o.pros || []).map(p => '+ ' + p), ...(o.cons || []).map(c => '− ' + c)].filter(Boolean).join('\n');
+          return `<button class="opt ${o.recommended ? 'rec' : ''}" data-s="${s.id}" data-o="${o.id}" title="${esc(tip)}">
+            <div class="ot">${o.recommended ? '<span class="star">★</span>' : ''}<span class="otx">${esc(o.title)}</span><span class="cost">${esc(o.cost || '')}</span><span class="add">${o.tip ? 'Anotar' : 'Elegir'}</span></div>
+            ${o.why ? `<div class="why">${esc(o.why)}</div>` : ''}
+            ${(o.services || []).length ? `<div class="chips">${o.services.map(chip).join('')}</div>` : ''}
+          </button>`; }).join('')}</div>
+        ${s.ask ? `<div class="ask">❓ ${esc(s.ask)}</div>` : ''}
       </article>`;
 
   $('#cards').addEventListener('click', e => {
@@ -146,7 +152,14 @@
     if (d) return send({ type: 'dismiss', suggestionId: d.dataset.dismiss });
     const o = e.target.closest('.opt'); if (!o) return;
     send({ type: 'select', suggestionId: o.dataset.s, optionId: o.dataset.o });
+    const card = o.closest('.sug'); card.classList.add('leaving'); setTimeout(() => card.remove(), 320);
+    st.ghost = null;
     if (isNarrow()) toast('✓ Añadido al esquema', 'reglas', () => setTab('board'));
+  });
+  $('#solved').addEventListener('click', e => {
+    if (e.target.id !== 'seeLogic') return; e.preventDefault();
+    if (isNarrow()) setTab('board');
+    $('#viewSeg [data-view="logic"]').click();
   });
   if (!isTouch) {
     $('#cards').addEventListener('mouseover', e => {

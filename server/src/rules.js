@@ -9,14 +9,32 @@ const mentionRes = KB.SERVICES.filter(s => s.aliases.length && !['users', 'custo
 let seq = 0;
 const newId = p => p + Date.now().toString(36) + (seq++).toString(36);
 
-function rankOptions(problem, fullText) {
+function rankOptions(problem, fullText, max = 3) {
   return problem.options
     .map((o, i) => ({ o, score: (o.prefer || []).reduce((a, w) => a + (fullText.includes(KB.normalize(w)) ? 1 : 0), 0), i }))
     .sort((a, b) => b.score - a.score || a.i - b.i)
+    .slice(0, max)
     .map(({ o, score }, idx) => ({
       id: o.id, title: o.title, services: o.services, why: o.why, pros: o.pros, cons: o.cons,
-      cost: o.cost, tip: !!o.tip, recommended: idx === 0 && (score > 0 || problem.options.length === 1)
+      cost: o.cost, tip: !!o.tip, recommended: idx === 0 && (score > 0 || max === 1 || problem.options.length === 1)
     }));
+}
+
+// Divide en cláusulas para que cada problemática cite solo su trozo de frase
+const SPLIT = /[.;!?¿¡]|,\s|\s(?:y|e|ademas|tambien|pero|aparte|encima|luego|por otro lado|y luego|y encima)\s/g;
+function clauseFrom(orig, re) {
+  const text = String(orig).replace(/\s+/g, ' ');
+  const norm = KB.normalize(text);
+  const m = re.exec(norm);
+  if (!m) return '';
+  let start = 0, end = norm.length, x;
+  SPLIT.lastIndex = 0;
+  while ((x = SPLIT.exec(norm))) {
+    if (x.index + x[0].length <= m.index) start = x.index + x[0].length;
+    else if (x.index >= m.index + m[0].length) { end = x.index; break; }
+  }
+  const out = text.slice(start, end).trim().replace(/^(y|e|además|ademas|también|tambien|pero|aparte|encima|luego|mira|bueno|pues|o sea)[\s,]+/i, '');
+  return out.length > 150 ? '' : out.charAt(0).toUpperCase() + out.slice(1);
 }
 
 function quoteFrom(orig, re) {
@@ -36,7 +54,7 @@ function analyze(session, entry) {
   const win = KB.normalize(recent);
   // El dictado parte las ideas en trozos: miramos la frase nueva unida a la anterior
   const prev = session.transcript.length > 1 ? session.transcript[session.transcript.length - 2].text : '';
-  const last = KB.normalize(prev + ' ' + entry.text);
+  const last = KB.normalize(prev + '. ' + entry.text);
   const full = KB.normalize(session.transcript.map(e => e.text).join(' '));
   const known = new Set(session.suggestions.map(s => s.problem).filter(Boolean));
   const inGraph = new Set(session.graph.nodes.map(n => n.service));
@@ -48,20 +66,23 @@ function analyze(session, entry) {
     const hitLast = res.find(r => r.test(last));
     if (!hitLast) continue;
     const hits = res.filter(r => r.test(win)).length;
+    const re = new RegExp(hitLast.source, 'i');
     out.push({
-      id: newId('s'), kind: 'problem', problem: p.id, title: p.title, requirement: p.req,
-      quote: quoteFrom(prev + ' ' + entry.text, new RegExp(hitLast.source, 'i')) || entry.text.slice(0, 120),
+      id: newId('s'), kind: 'problem', problem: p.id, title: p.title, statement: p.statement, requirement: p.req,
+      quote: clauseFrom(prev + '. ' + entry.text, re) || quoteFrom(prev + '. ' + entry.text, re) || entry.text.slice(0, 120),
       ask: p.ask || '', confidence: Math.min(1, 0.55 + hits * 0.15),
-      source: 'reglas', status: 'open', at: Date.now(),
-      options: rankOptions(p, full)
+      source: 'reglas', status: 'open', at: Date.now(), _p: p
     });
   }
+  // Varias problemáticas en la misma frase: se separan y se muestran menos opciones por cada una
+  const max = out.length >= 3 ? 1 : out.length === 2 ? 2 : 3;
+  for (const sug of out) { sug.options = rankOptions(sug._p, full, max); delete sug._p; }
 
   for (const { s, re } of mentionRes) {
     if (inGraph.has(s.id) || known.has('mention:' + s.id)) continue;
     if (re.test(KB.normalize(entry.text))) {
       out.push({
-        id: newId('m'), kind: 'mention', problem: 'mention:' + s.id, title: 'Ya usáis ' + s.name,
+        id: newId('m'), kind: 'mention', problem: 'mention:' + s.id, title: 'Ya usáis ' + s.name, statement: 'Componente que ya existe en vuestra infraestructura.',
         requirement: '', quote: quoteFrom(entry.text, new RegExp('(' + s.aliases.join('|') + ')', 'i')), ask: '',
         confidence: 0.8, source: 'reglas', status: 'open', at: Date.now(),
         options: [{ id: 'exist-' + s.id, title: 'Añadir ' + s.name + ' como existente', services: [s.id], why: s.desc, pros: [], cons: [], cost: s.cost, existing: true, recommended: true }]
