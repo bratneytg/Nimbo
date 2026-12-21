@@ -95,4 +95,24 @@ function analyze(session, entry, opts = {}) {
   return out;
 }
 
-module.exports = { analyze, newId };
+/** Qué ha mirado el motor en esta frase: alimenta la animación del análisis con datos reales */
+function trace(text, found) {
+  const norm = KB.normalize(text), hits = [], seen = new Set();
+  for (const { p, res } of compiled) {
+    for (const r of res) {
+      const m = r.exec(norm);
+      if (m && m[0].trim()) { hits.push({ word: m[0].trim().slice(0, 40), problem: p.id }); break; }
+    }
+  }
+  const candidates = [];
+  for (const s of found) for (const o of s.options) for (const x of o.services) {
+    const id = typeof x === 'string' ? x : x.service;
+    if (!seen.has(id)) { seen.add(id); candidates.push({ service: id, best: !!o.recommended || o === s.options[0] }); }
+  }
+  return {
+    text: String(text).slice(0, 240), hits: hits.slice(0, 8), candidates: candidates.slice(0, 9), patterns: compiled.map(c => c.p.id),
+    found: found.map(s => ({ title: s.title, problem: s.problem }))
+  };
+}
+
+module.exports = { analyze, trace, newId };

@@ -67,6 +67,15 @@ El proyecto está en `android/` (Kotlin, sin dependencias externas, Android 10+)
 
 **Con Android Studio:** abre la carpeta `android/` y pulsa *Run*.
 
+## Simulador 3D y análisis animado
+
+La vista **3D** convierte el esquema en una ciudad: el tráfico circula entre servicios, los que no dan abasto se ponen rojos y el panel explica qué falla y cómo arreglarlo. Se puede multiplicar el tráfico hasta ×100, apagar la zona A, lanzar un ataque o tirar un servicio. **Retos** propone casos tipo examen que se corrigen con la propia simulación.
+
+- `shared/sim.js` es el motor. Capacidades, tiempos y cuotas son aproximaciones para comparar opciones, no sustituyen a una prueba de carga.
+- `public/sim3d.js` dibuja la ciudad con Three.js (incluido en `public/vendor`, solo se carga al abrir la vista).
+- `public/analysis.js` anima el análisis con datos reales: palabras detectadas, patrones comparados, servicios candidatos y, con IA, los servicios según llegan de Claude.
+- `npm test` comprueba el motor y que en cada reto solo pase la opción correcta.
+
 ## Estructura
 
 ```

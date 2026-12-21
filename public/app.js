@@ -32,6 +32,7 @@
     switch (m.type) {
       case 'error': if (m.code === 401) showLogin(); break;
       case 'state':
+        if (!st.session || st.session.id !== m.session.id) st.cityNew = true; // al reconectar se conserva la simulación
         st.session = m.session; st.aiAvail = m.ai;
         localStorage.setItem('nimbo.session', m.session.id);
         if (location.hash.slice(1) !== m.session.id) history.replaceState(null, '', '#' + m.session.id);
@@ -53,13 +54,38 @@
         clearTimeout(st.freshT); st.freshT = setTimeout(() => { st.fresh = []; }, 2600);
         break;
       case 'logical': s.logical = m.logical; renderLogic(); break;
+      case 'analysis': stage.rules(m); break;
+      case 'aiProgress': stage.progress(m); break;
       case 'renamed': s.name = m.name; $('#sessionName').textContent = m.name; break;
-      case 'settings': s.settings = m.settings; renderAI(); renderCost(); renderCardsFull(); renderLogic(); break;
+      case 'settings': s.settings = m.settings; renderAI(); renderCost(); syncCity(); renderCardsFull(); renderLogic(); break;
       case 'ai':
         st.aiState = m.state; if (m.usage) s.usage = m.usage;
+        if (m.state === 'thinking') stage.think(m); else stage.done(m);
         if (m.state === 'error') toast('IA: ' + m.message, 'ia');
         renderAI(); break;
     }
+  }
+
+  // ───────── Animación del análisis y ciudad 3D
+  const stage = window.NimboStage($('#stage'), KB);
+  function placeStage() { const talk = isNarrow() && $('.layout').dataset.tab === 'talk'; const host = $(talk ? '#pTranscript' : '#pBoard'); if ($('#stage').parentNode !== host) host.appendChild($('#stage')); $('#stage').classList.toggle('corner', st.view !== 'graph' || (!!st.session && st.session.graph.nodes.length > 1)); }
+  let city = null, cityLoading = false;
+  async function openCity() {
+    if (city) { city.show(); return syncCity(); }
+    if (cityLoading) return; cityLoading = true;
+    $('#city').innerHTML = '<div class="empty"><div class="empty-ico">🏙️</div><p>Construyendo la ciudad…</p></div>';
+    try {
+      const { createCity } = await import('./sim3d.js');
+      city = createCity($('#city'), { toast, addService: id => send({ type: 'addService', service: id }) });
+      window.nimboCity = city; st.cityNew = true; syncCity(); if (st.view === 'city') city.show();
+    } catch (e) {
+      console.error(e); $('#city').innerHTML = '<div class="empty"><div class="empty-ico">🧩</div><p>Este dispositivo no puede mostrar gráficos 3D (WebGL). Usa la vista «Gráfico».</p></div>';
+    } finally { cityLoading = false; }
+  }
+  function syncCity() {
+    placeStage(); if (!city || !st.session) return;
+    const sc = st.session.settings.scale || 's';
+    if (st.cityNew) { st.cityNew = false; city.newSession(st.session.graph, sc); } else city.setGraph(st.session.graph, sc);
   }
 
   // ───────── Render general
@@ -220,7 +246,8 @@
   // ───────── Esquema gráfico
   function renderGraph() {
     if (!st.session) return;
-    renderCost();
+    renderCost(); syncCity();
+    if (st.view !== 'graph') return;
     const c = $('#canvas').getBoundingClientRect();
     st.dir = c.width && c.width / c.height < 0.95 ? 'v' : 'h';
     const r = G.renderSVG(st.session.graph, { fresh: st.fresh, ghost: st.ghost ? st.ghost.services : null, selected: st.selected, dir: st.dir });
@@ -302,7 +329,9 @@
   $('#viewSeg').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     st.view = b.dataset.view; $$('#viewSeg button').forEach(x => x.classList.toggle('on', x === b));
-    $('#canvas').classList.toggle('hidden', st.view !== 'graph'); $('#logic').classList.toggle('hidden', st.view !== 'logic');
+    $('#canvas').classList.toggle('hidden', st.view !== 'graph'); $('#logic').classList.toggle('hidden', st.view !== 'logic'); $('#city').classList.toggle('hidden', st.view !== 'city'); $('#fitBtn').classList.toggle('hidden', st.view !== 'graph');
+    document.body.classList.toggle('view3d', st.view === 'city'); placeStage();
+    if (st.view === 'city') openCity(); else if (city) city.hide();
     if (st.view === 'graph') { st.userMoved = false; renderGraph(); }
   });
 
@@ -455,7 +484,7 @@
   $('#svcGrid').onclick = e => { const b = e.target.closest('[data-svc]'); if (b) { send({ type: 'addService', service: b.dataset.svc }); $('#addSheet').classList.add('hidden'); } };
 
   // Pestañas móviles
-  function setTab(t) { $('.layout').dataset.tab = t; $$('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); if (t === 'board') setTimeout(() => { st.userMoved = false; renderGraph(); }, 30); }
+  function setTab(t) { $('.layout').dataset.tab = t; document.body.dataset.tab = t; placeStage(); $$('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); if (t === 'board') setTimeout(() => { st.userMoved = false; renderGraph(); }, 30); }
   $$('.tabs button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
 
   // Toasts

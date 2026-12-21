@@ -88,7 +88,36 @@ function extract(data) {
 
 function enabled() { return !!API_KEY; }
 
-async function analyze(session) {
+// Lee la respuesta según llega (SSE) y avisa de cada problemática y servicio en cuanto Claude los escribe
+async function readStream(res, onProgress) {
+  const dec = new TextDecoder(), usage = {}; let buf = '', json = '', text = '', stop = '', sentT = 0, sentS = 0;
+  const progress = () => {
+    const titles = [...json.matchAll(/"title"\s*:\s*"((?:[^"\\]|\\.)*)"/g)].map(m => m[1]);
+    const services = [...new Set([...json.matchAll(/"([a-z0-9]+)"/g)].map(m => m[1]).filter(x => KB.byId[x] && !['users', 'custom'].includes(x)))];
+    if (titles.length > sentT || services.length > sentS) { sentT = titles.length; sentS = services.length; onProgress({ titles: titles.slice(-1), services: services.slice(0, 12) }); }
+  };
+  const handle = block => {
+    const line = block.split('\n').find(l => l.startsWith('data:')); if (!line) return;
+    const ev = JSON.parse(line.slice(5));
+    if (ev.type === 'error') throw new Error('API: ' + ((ev.error && ev.error.message) || 'error de streaming'));
+    if (ev.type === 'message_start') Object.assign(usage, ev.message.usage);
+    if (ev.type === 'message_delta') { Object.assign(usage, ev.usage); stop = (ev.delta && ev.delta.stop_reason) || stop; }
+    if (ev.type === 'content_block_delta') {
+      if (ev.delta.type === 'input_json_delta') { json += ev.delta.partial_json; progress(); }
+      if (ev.delta.type === 'text_delta') text += ev.delta.text;
+    }
+  };
+  for await (const chunk of res.body) {
+    buf += dec.decode(chunk, { stream: true }).replace(/\r/g, '');
+    let i; while ((i = buf.indexOf('\n\n')) >= 0) { handle(buf.slice(0, i)); buf = buf.slice(i + 2); }
+  }
+  if (buf.trim()) handle(buf);
+  const content = text ? [{ type: 'text', text }] : [];
+  if (json) { try { content.unshift({ type: 'tool_use', input: JSON.parse(json) }); } catch { content.unshift({ type: 'text', text: json }); } }
+  return { content, usage, stop_reason: stop };
+}
+
+async function analyze(session, onProgress = () => {}) {
   const transcript = session.transcript.slice(-40).map(e => '- ' + e.text).join('\n');
   const graph = session.graph.nodes.map(n => n.service + (n.origin === 'existente' ? ' (existente)' : '')).join(', ');
   const label = { open: 'pendiente', applied: 'RESUELTA', dismissed: 'descartada' };
@@ -98,10 +127,11 @@ async function analyze(session) {
   const res = await fetch((process.env.AI_BASE_URL || 'https://api.anthropic.com') + '/v1/messages', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-api-key': API_KEY, 'anthropic-version': '2023-06-01' },
-    body: JSON.stringify({ model: MODEL, max_tokens: MAX_TOKENS, system: SYSTEM, tools: [TOOL], tool_choice: { type: 'tool', name: 'informe' }, messages: [{ role: 'user', content: user }] })
+    body: JSON.stringify({ model: MODEL, max_tokens: MAX_TOKENS, stream: true, system: SYSTEM, tools: [TOOL], tool_choice: { type: 'tool', name: 'informe' }, messages: [{ role: 'user', content: user }] })
   });
   if (!res.ok) throw new Error('API ' + res.status + ': ' + (await res.text()).slice(0, 200));
-  const data = await res.json();
+  const sse = (res.headers.get('content-type') || '').includes('event-stream');
+  const data = sse ? await readStream(res, onProgress) : await res.json();
   return { result: sanitize(extract(data)), usage: data.usage || {} };
 }
 

@@ -73,6 +73,8 @@ function addTranscript(s, text, speaker) {
   broadcast(s.id, { type: 'transcript', entry });
 
   const found = rules.analyze(s, entry);
+  const recent = Date.now() - (s.runtime.lastTrace || 0) < 5000; // ya animado mientras se hablaba
+  if (found.length || !recent) broadcast(s.id, { type: 'analysis', ...rules.trace(entry.text, found) });
   console.log(`[voz] ${s.id}: frase de ${entry.text.split(/\s+/).length} palabras → ${found.length} sugerencias por reglas`);
   publish(s, found);
   s.updatedAt = Date.now(); persist(s);
@@ -85,7 +87,7 @@ function interim(s, text) {
   if (now - (s.runtime.lastInterim || 0) < 250) return;
   s.runtime.lastInterim = now;
   const found = rules.analyze(s, { text }, { interim: true });
-  if (found.length) { publish(s, found); persist(s); }
+  if (found.length) { s.runtime.lastTrace = now; broadcast(s.id, { type: 'analysis', ...rules.trace(text, found) }); publish(s, found); persist(s); }
 }
 
 function publish(s, found) {
@@ -112,10 +114,10 @@ async function runAI(s, force) {
   if (!ai.enabled() || s.runtime.busy) return;
   if (!force && !s.settings.ai) return;
   s.runtime.busy = true; s.runtime.pendingWords = 0; s.runtime.lastAI = Date.now();
-  broadcast(s.id, { type: 'ai', state: 'thinking' });
+  broadcast(s.id, { type: 'ai', state: 'thinking', phrases: Math.min(40, s.transcript.length), services: s.graph.nodes.filter(n => n.id !== 'users').map(n => n.service) });
   try {
     const t0 = Date.now();
-    const { result, usage } = await ai.analyze(s);
+    const { result, usage } = await ai.analyze(s, p => broadcast(s.id, { type: 'aiProgress', ...p }));
     console.log(`[IA] ${s.id}: ${result.problems.length} problemáticas nuevas en ${Date.now() - t0} ms (${usage.input_tokens || 0}+${usage.output_tokens || 0} tokens)`);
     s.usage.aiCalls++; s.usage.inputTokens += usage.input_tokens || 0; s.usage.outputTokens += usage.output_tokens || 0;
     const L = s.logical;
@@ -132,7 +134,7 @@ async function runAI(s, force) {
       broadcast(s.id, { type: 'suggestion', suggestion: sug });
     }
     broadcast(s.id, { type: 'logical', logical: L });
-    broadcast(s.id, { type: 'ai', state: 'idle', usage: s.usage });
+    broadcast(s.id, { type: 'ai', state: 'idle', usage: s.usage, found: result.problems.length });
     persist(s);
   } catch (e) {
     console.error('[IA]', e.message);
